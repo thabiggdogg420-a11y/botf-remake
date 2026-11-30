@@ -106,7 +106,7 @@ int main() {
         auto s = newCampaign(setup);
         auto& c = playerColony(s);
         c.queue.clear(); c.overflow = 0;
-        c.shipyards = 0; // no shipyard: ship jobs cannot be worked
+        c.shipyards = 1; c.shipyardEnabled = true; c.energy = 0; // a yard with no power: constructionBlocker says "Shipyard is unpowered"
         c.queue.emplace_back(Building::ColonyShip);
         c.queue.emplace_back(Building::Scout);
         check(economy(s, c).industry > 0, "colony still has industry");

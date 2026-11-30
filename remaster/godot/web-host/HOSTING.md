@@ -5,8 +5,8 @@ layout, to any folder on a static host, for example `https://example.com/botf/`,
 Nothing is uploaded for you. The game is a private fan project: share the link only with the people you mean to.
 
 ## Layout (two builds, one set of packs)
-- `index.html`: the loader (source: `godot/web-host/loader.html`). It picks `webgpu/` (desktop Chrome or Edge with hardware WebGPU) or
-  `webgl/` (Firefox, Safari, Mobile mode, everything else) and sends the player there. It carries the Desktop | Mobile switch.
+- `index.html`: the loader (source: `godot/web-host/loader.html`). It sends every visitor to `webgl/` by default (Simon, 1 Dec 2026); `webgpu/` is an opt-in
+  (Settings > Graphics (browser), remembered in localStorage `botf-renderer`, or `?build=webgpu`; desktop Chrome or Edge only) and sends the player there. It carries the Desktop | Mobile switch.
 - `webgl/` and `webgpu/`: one complete engine build each (`index.html`, `index.js`, `index.wasm`, `index.side.wasm`, `index.pck`,
   the core wasm, worklets, `sw.js`; `webgpu/` also has `index.shaders.pck` and `wgsl-cache.js`).
 - `packs/`: the one shared pack set (both builds read `../packs/`), `manifest.json` and the content-hashed `*.pck`.
@@ -22,7 +22,7 @@ to open the switch for a few seconds). Nothing for the host to do; no extra file
 - **What Mobile changes:** a larger interface for a phone in landscape, taps as clicks, long-press for tooltips, drag to pan and
   pinch to zoom the star chart, no bloom, and the 3D views lower their resolution when frames run slow.
 - **Mobile always runs the WebGL build.** The loader sends Mobile to `webgl/`, and a `webgpu/` page reached in Mobile mode forwards
-  to `webgl/`. Desktop is picked as before (WebGPU where it is known to run well, else WebGL).
+  to `webgl/`. Desktop defaults to WebGL; WebGPU only by the opt-in.
 - **Handing a friend a phone link:** `https://example.com/botf/?mode=mobile`.
 - The code is `botf-mode.js` in the project (`godot/web-host`); `tools/web/embed_mode_js.py` copies it into the two export presets
   and `loader.html`, and the build scripts refuse a page without it. There is nothing to edit on the host.
