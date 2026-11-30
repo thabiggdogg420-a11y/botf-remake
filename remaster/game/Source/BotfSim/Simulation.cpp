@@ -3690,6 +3690,7 @@ std::string payload(const GameState& s) {
         }
     }
     scenarios::writeNames(out, s);   // Schema 27 (E4): the player's flagship name, only while one exists
+    if (s.cheated) out << "MUDD 1\n";   // Schema 28: a -mudd cheat was used in this game, only then
     // Schema 14: per-ship orders of recorded battle rounds. Written only when some
     // round carries orders, so campaigns without them keep the schema-13 layout.
     const bool anyOrders = std::any_of(s.latestBattles.begin(), s.latestBattles.end(), [](const CombatReport& b) {
@@ -5599,12 +5600,58 @@ Economy economy(const GameState& s, const Colony& c) {
 void submit(GameState& state, const Command& command) {
     validate(state);
     require(command.id > state.lastAcceptedCommand, "Command ID already used or out of order");
+    require(command.type != CommandType::Cheat || cheats::enabled(), "Cheats are off: start the game with -mudd");   // Schema 28
     auto next = state;
+    if (command.type == CommandType::Cheat) next.cheated = true;   // the game is marked the moment a cheat is accepted, and stays marked
     next.lastAcceptedCommand = command.id;
     next.pending.push_back(command);
     validate(next);
     state = std::move(next);
 }
+// Schema 28: the original game's -mudd cheats (docs/design/MUDD-CHEATS.md). Each is a function of the state alone, so a game that never
+// submits one is byte-for-byte what it was, and a game that does replays the same everywhere.
+namespace cheats {
+const char* kindName(int kind) {
+    switch (kind) {
+    case Research: return "research";
+    case Credits: return "credits";
+    case RevealMap: return "reveal map";
+    default: return "unknown cheat";
+    }
+}
+Command makeCommand(std::uint64_t id, Kind kind) {
+    Command c; c.id = id; c.type = CommandType::Cheat; c.eventOption = static_cast<int>(kind); return c;
+}
+void apply(GameState& state, const Command& c) {
+    require(c.type == CommandType::Cheat, "Not a cheat command");
+    switch (c.eventOption) {
+    case Research:   // F9: every research project the player is working on (allocation above zero) is finished
+        for (int field = 0; field < ResearchFields; ++field) {
+            auto& tech = state.technologies[static_cast<std::size_t>(field)];
+            if (tech.allocation <= 0 || tech.level >= techCap(state)) continue;
+            const std::int64_t need = researchCost(state, field, tech.level + 1) - tech.progress;
+            if (need <= 0 || need > MaxBalance - state.research) continue;
+            state.research += need; tech.progress += need;   // the research ledger stays balanced: the points count as gained
+            while (tech.level < techCap(state) && tech.progress >= researchCost(state, field, tech.level + 1))
+                tech.progress -= researchCost(state, field, ++tech.level);
+            if (tech.level == techCap(state)) { state.researchReserve += tech.progress; tech.progress = 0; }
+        }
+        break;
+    case Credits:    // F10: 10,000 credits
+        state.credits = std::min<std::int64_t>(MaxBalance, state.credits + CreditsGranted);
+        break;
+    case RevealMap: { // F11: the whole map is explored
+        const int cells = state.width * state.height;
+        state.explored.resize(static_cast<std::size_t>(cells));
+        for (int i = 0; i < cells; ++i) state.explored[static_cast<std::size_t>(i)] = i;
+        break;
+    }
+    default: throw std::runtime_error("Unknown cheat");
+    }
+    state.cheated = true;
+}
+} // namespace cheats
+
 void cancel(GameState& state, std::uint64_t commandId) {
     validate(state);
     auto next = state;
@@ -6165,7 +6212,9 @@ GameState deserialize(const std::string& text) {
     const bool legacy24 = version == 24 && content == "remaster-24";   // Schema 24 (the balance lane): differs from 25 only by the header and the optional SCENARIO section.
     const bool legacy25 = version == 25 && content == "remaster-25";   // Schema 25: differs from 26 only by the header and the optional SUBJUGATED section.
     const bool legacy26 = version == 26 && content == "remaster-26";   // Schema 26 (C11): differs from 27 only by the header and the worlds-in-peace-deals tails and FLAGSHIP_NAMES (never present in 26).
-    const bool current27 = version == SaveVersion && content == ContentVersion;
+    const bool legacy27 = version == 27 && content == "remaster-27";   // Schema 27: differs from 28 only by the header and the optional MUDD section / Cheat command (never present in 27).
+    const bool current28 = version == SaveVersion && content == ContentVersion;
+    const bool current27 = current28 || legacy27;
     const bool current26 = current27 || legacy26;
     const bool current25 = current26 || legacy25;
     const bool current24 = current25 || legacy24;   // The STAR_TYPES section and Expert difficulty are legal from schema 24 on.
@@ -6184,7 +6233,7 @@ GameState deserialize(const std::string& text) {
     require(checksumStart != std::string::npos, "Missing save checksum");
     const auto rawBody = text.substr(0, checksumStart);
     require(text.substr(checksumStart) == "CHECKSUM " + std::to_string(hashText(rawBody)) + "\n",
-        (legacy7 || legacy8 || legacy9 || legacy10 || legacy11 || legacy12 || legacy13 || legacy14 || legacy15 || legacy16 || legacy17 || legacy18 || legacy20 || legacy21 || legacy22 || legacy23 || legacy24 || legacy25 || legacy26) ? "Legacy save checksum mismatch" : "Save checksum mismatch");
+        (legacy7 || legacy8 || legacy9 || legacy10 || legacy11 || legacy12 || legacy13 || legacy14 || legacy15 || legacy16 || legacy17 || legacy18 || legacy20 || legacy21 || legacy22 || legacy23 || legacy24 || legacy25 || legacy26 || legacy27) ? "Legacy save checksum mismatch" : "Save checksum mismatch");
     GameState s;
     tag(in, "STATE");
     in >> s.seed >> s.rngState >> s.lastAcceptedCommand >> s.width >> s.height >> s.turn >> s.credits >> s.research;
@@ -6404,6 +6453,7 @@ GameState deserialize(const std::string& text) {
                     }
                     if (gameplay::isGameplayCommand(static_cast<CommandType>(type))) {
                         require(current || legacy13, "Schema-13 command in an older save");
+                        require(static_cast<CommandType>(type) != CommandType::Cheat || current28, "Schema-28 command in an older save");
                         gameplay::readCommandTail(rem, c);
                     }
                     if (static_cast<CommandType>(type) == CommandType::RefuseCallToArms) {
@@ -6733,6 +6783,13 @@ GameState deserialize(const std::string& text) {
         scenarios::syncFlagshipLabels(s);
         nextTag = readTag("Malformed save section after FLAGSHIP_NAMES");
     }
+    if (nextTag == "MUDD") {   // Schema 28: the game used a -mudd cheat
+        require(current28, "Schema 28 section in an older save");
+        int one = 0;
+        require(static_cast<bool>(in >> one) && one == 1, "Malformed MUDD section");
+        s.cheated = true;
+        nextTag = readTag("Malformed save section after MUDD");
+    }
     if (!current26 && !subjugatedRead) {
         // C11 migration (schema 25 and older): the old save did not record how a member joined. A treaty join needs a friendship
         // with its holder; a conquest leaves none (it clears the previous holder's). A member with no friendship with its holder is
@@ -6805,12 +6862,12 @@ GameState deserialize(const std::string& text) {
             (!s.modernEnginesActive || hasIntelOperations),
             current ? "Schema 14 save is missing a required section" : "Schema 13 save is missing a required section");
         std::string expected = payload(s);
-        if (legacy13 || legacy14 || legacy15 || legacy16 || legacy17 || legacy18 || legacy20 || legacy21 || legacy22 || legacy23 || legacy24 || legacy25 || legacy26) {
+        if (legacy13 || legacy14 || legacy15 || legacy16 || legacy17 || legacy18 || legacy20 || legacy21 || legacy22 || legacy23 || legacy24 || legacy25 || legacy26 || legacy27) {
             // Schema 13 text is the schema-14 payload of a campaign without recorded round orders; schema 14 to 17 text are
             // the schema-18 payload of a campaign without a galaxy setup / empire rules / preset packs / lineup above slot five.
             const std::string header = std::string("BOTF_SIM ") + std::to_string(SaveVersion) + ' ' + ContentVersion + '\n';
             require(expected.starts_with(header), "Malformed canonical payload header");
-            expected.replace(0, header.size(), legacy26 ? "BOTF_SIM 26 remaster-26\n" : legacy25 ? "BOTF_SIM 25 remaster-25\n" : legacy24 ? "BOTF_SIM 24 remaster-24\n" : legacy23 ? "BOTF_SIM 23 remaster-23\n" : legacy22 ? "BOTF_SIM 22 remaster-22\n" : legacy21 ? "BOTF_SIM 21 remaster-21\n" : legacy20 ? "BOTF_SIM 20 remaster-20\n" : legacy18 ? "BOTF_SIM 18 remaster-18\n" : legacy17 ? "BOTF_SIM 17 remaster-17\n" : legacy16 ? "BOTF_SIM 16 remaster-16\n" : legacy15 ? "BOTF_SIM 15 remaster-15\n" : legacy14 ? "BOTF_SIM 14 remaster-14\n" : "BOTF_SIM 13 remaster-13\n");
+            expected.replace(0, header.size(), legacy27 ? "BOTF_SIM 27 remaster-27\n" : legacy26 ? "BOTF_SIM 26 remaster-26\n" : legacy25 ? "BOTF_SIM 25 remaster-25\n" : legacy24 ? "BOTF_SIM 24 remaster-24\n" : legacy23 ? "BOTF_SIM 23 remaster-23\n" : legacy22 ? "BOTF_SIM 22 remaster-22\n" : legacy21 ? "BOTF_SIM 21 remaster-21\n" : legacy20 ? "BOTF_SIM 20 remaster-20\n" : legacy18 ? "BOTF_SIM 18 remaster-18\n" : legacy17 ? "BOTF_SIM 17 remaster-17\n" : legacy16 ? "BOTF_SIM 16 remaster-16\n" : legacy15 ? "BOTF_SIM 15 remaster-15\n" : legacy14 ? "BOTF_SIM 14 remaster-14\n" : "BOTF_SIM 13 remaster-13\n");
         }
         if (legacy25) {   // C11: schema 25 never carried SUBJUGATED; the migrated flags are not part of the old text
             if (const auto pos = expected.find("\nSUBJUGATED "); pos != std::string::npos) expected.erase(pos + 1, expected.find('\n', pos + 1) - pos);

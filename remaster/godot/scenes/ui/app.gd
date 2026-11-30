@@ -12,6 +12,10 @@ signal screen_changed(id: String)
 static var i: App
 ## Test hook: "fixture" forces the fixture backend, "" picks BotfCore when present.
 static var forced_backend := ""
+## -mudd (or --mudd) on the PC command line: the original game's cheat hotkeys (docs/design/MUDD-CHEATS.md). Off unless asked for;
+## never on in the browser or without the native core. Read once at start-up; the core refuses every cheat command while it is off.
+static var mudd := false
+const MUDD_CHEATS := {KEY_F9: [1, "Research finished on every funded project"], KEY_F10: [2, "10,000 credits"], KEY_F11: [3, "The whole map revealed"]}
 
 const GAME_SCREENS := AppRoutes.GAME_SCREENS
 const OUTSIDE_SCREENS := AppRoutes.OUTSIDE_SCREENS
@@ -96,6 +100,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		t = LoadTrace.start()
 	session.connect_core(CoreClient.create("fixture" if forced_backend == "fixture" else "auto"))
+	_read_mudd_flag()
 	t = LoadTrace.done("boot: core", t)
 	session.view_changed.connect(_on_view_changed)
 	session.selection_changed.connect(func(): selection_changed.emit())
@@ -834,6 +839,25 @@ func _apply_theme(empire: int) -> void:
 const TOP_H := 74.0
 const RAIL_W := 150.0
 
+## -mudd / --mudd on the command line, desktop and native core only. Tells the core, which otherwise refuses cheats.
+func _read_mudd_flag() -> void:
+	mudd = false
+	if OS.has_feature("web") or not Engine.has_singleton("BotfCore") or forced_backend == "fixture":
+		return
+	for a in OS.get_cmdline_args() + OS.get_cmdline_user_args():
+		if a == "-mudd" or a == "--mudd":
+			mudd = true
+	Engine.get_singleton("BotfCore").set_mudd(mudd)
+	if mudd:
+		print("mudd: cheats on (F9 research, F10 credits, F11 reveal map; Shift+F9 Saves, Shift+F10 Settings)")
+
+## One cheat through the core as an ordinary command; the draft applies it when the turn ends, and the preview shows it at once.
+func mudd_cheat(kind: int, text: String) -> void:
+	if not mudd or view.is_empty():
+		return
+	if issue({"type": "Cheat", "eventOption": kind}, [], "MUDD: " + text + " (this game is now marked cheated)"):
+		session.refresh()
+
 func _build_chrome() -> void:
 	for c in _chrome.get_children():
 		c.queue_free()
@@ -871,6 +895,13 @@ func _build_chrome() -> void:
 		row.add_child(Lcars.spacer())
 	var os_ := shell.orders_stat()
 	stat_row.add_child(Lcars.kpi(os_["icon"], os_["cap"], os_["value"], "", os_["tone"], os_["explain"], true))
+	if mudd:
+		var mm := Lcars.label("MUDD", "Mono", 16, Lcars.tone_color("alert"))
+		mm.name = "MuddMarker"
+		mm.tooltip_text = "-mudd cheats are on: F9 research, F10 credits, F11 reveal the map. Saves and Settings are on Shift+F9 and Shift+F10." + ("  This game is marked cheated." if bool(view["meta"].get("cheated", false)) else "")
+		mm.mouse_filter = Control.MOUSE_FILTER_STOP
+		mm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(mm)
 	var pal := Lcars.icon_button("", "Command palette: jump to any screen, colony, fleet or command  [Ctrl+K]", "", func(): open_palette())
 	pal.name = "PaletteButton"
 	pal.icon = null
@@ -1695,9 +1726,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var handled := true
 	if k.keycode == KEY_K and k.ctrl_pressed:
 		open_palette()
-	elif k.keycode == KEY_F9:
+	elif mudd and MUDD_CHEATS.has(k.keycode) and not k.shift_pressed and not k.ctrl_pressed and not k.alt_pressed:
+		mudd_cheat(int(MUDD_CHEATS[k.keycode][0]), str(MUDD_CHEATS[k.keycode][1]))
+	elif k.keycode == KEY_F9 and (not mudd or k.shift_pressed):
 		goto("saves")
-	elif k.keycode == KEY_F10:
+	elif k.keycode == KEY_F10 and (not mudd or k.shift_pressed):
 		open_overlay("settings")
 	elif k.keycode == KEY_LEFT and k.alt_pressed:
 		back()
