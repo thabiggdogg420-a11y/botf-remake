@@ -3268,14 +3268,14 @@ private:
         const auto* Col = botf::colonyAt(Draft, Selected);
         // Both the committed campaign and its draft must agree this is the player's colony before asking core.
         if (!OwnedColony() || !Col || Col->ownerId != State.playerEmpire) return;
-        const int Output = Col ? botf::economy(Draft, *Col).industry : 0;
         int Buildings = 0, Ships = 0;
         for (const auto& Choice : botf::constructionChoices(Draft, Selected)) {
             FString Name = Str(Choice.name);
             Name.ReplaceInline(TEXT(" (remake infrastructure)"), TEXT(""));
             const bool bShip = botf::isShip(Choice.product);
             const bool bBlocked = !Choice.blocker.empty();
-            const FString Turns = Output > 0 ? FString::Printf(TEXT("%d turns"), std::max(1, (Choice.industryCost + Output - 1) / Output)) : FString(TEXT("no industry"));
+            const int BuildTurns = Col ? botf::standaloneBuildTurns(Draft, *Col, bShip, Choice.industryCost) : -1;
+            const FString Turns = BuildTurns > 0 ? FString::Printf(TEXT("Build time %d turns"), BuildTurns) : FString(TEXT("no industry"));
             const FString Tip = bBlocked ? TEXT("Unavailable: ") + Str(Choice.blocker) : TEXT("Add to the build queue");
             const TSharedRef<SWidget> Content = SNew(SHorizontalBox)
                 + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
@@ -3413,10 +3413,9 @@ private:
                 if (Col->queue.empty()) return FString(TEXT("Idle: choose something from the Build or Ship list."));
                 const auto Blocker = botf::constructionBlocker(Preview(), *Col);
                 if (!Blocker.empty()) return TEXT("PAUSED: ") + Str(Blocker);
-                const int Output = botf::economy(Preview(), *Col).industry;
-                const int Remaining = std::max(0, ConstructionCost(Preview(), Selected, Col->queue.front()) - Col->queue.front().work - Col->overflow);
-                return Output > 0 ? FString::Printf(TEXT("First item completes in %d turns"), std::max(1, (Remaining + Output - 1) / Output))
-                    : FString(TEXT("Paused: no industry output"));
+                const auto Estimate = botf::estimateQueue(Preview(), *Col).front(); // Same resolver-exact estimate as the web bridge.
+                return Estimate.turns > 0 ? FString::Printf(TEXT("First item completes in %d turns"), Estimate.turns)
+                    : TEXT("Paused: ") + Str(Estimate.blocker.empty() ? std::string("no industry output") : Estimate.blocker);
             }), 10, &FPalette::Text) ]
             + SVerticalBox::Slot().AutoHeight() [ SAssignNew(QueueRows, SVerticalBox) ]
             + SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 6)

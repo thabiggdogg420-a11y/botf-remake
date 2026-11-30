@@ -576,7 +576,7 @@ func _choice(ch: Dictionary) -> Control:
 	var btn := Button.new()
 	btn.name = "Choice_%s_%d" % [ch["product"], int(ch["referenceId"])]
 	btn.theme_type_variation = "GhostButton"
-	btn.custom_minimum_size = Vector2(150, 222 if is_ship else ((178 if ChoiceIcon.art(str(ch["name"])) != null else 150) + (22 if reason != "" else 0)))
+	btn.custom_minimum_size = Vector2(150, 238 if is_ship else ((194 if ChoiceIcon.art(str(ch["name"])) != null else 166) + (22 if reason != "" else 0)))
 	btn.disabled = reason != ""
 	btn.add_theme_stylebox_override("normal", Pic.tile_box())
 	btn.add_theme_stylebox_override("hover", Pic.tile_box(true))
@@ -638,8 +638,18 @@ func _choice(ch: Dictionary) -> Control:
 	nums.add_child(Pic.num("industry", Lcars.fmt(ch["cost"]), "Industry cost", null, 16, 13))
 	if int(ch["upkeep"]) > 0:
 		nums.add_child(Pic.num("credits", "%d" % int(ch["upkeep"]), "Upkeep per turn", null, 16, 13))
-	nums.add_child(Pic.num("clock", ("%d" % int(ch["turns"])) if int(ch["turns"]) > 0 else "-", "Turns to build at the colony's industry", Lcars.accent2(), 16, 13))
 	col.add_child(nums)
+	# Persistent label: this is the job on its own, not its place in the queue (that is "Est. completion" on the queue row).
+	var bt := Lcars.vbox(0)
+	bt.mouse_filter = Control.MOUSE_FILTER_PASS
+	bt.tooltip_text = "Build time: turns this item takes on its own at the colony's current industry.\nIt does not include other jobs already in the queue (see Est. completion there)."
+	var btl := Lcars.label("Build time", "Muted", 11)
+	btl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bt.add_child(btl)
+	var btn_row := Pic.num("clock", ("%d turn%s" % [int(ch["turns"]), "" if int(ch["turns"]) == 1 else "s"]) if int(ch["turns"]) > 0 else "no industry", "", Lcars.accent2(), 16, 13)
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	bt.add_child(btn_row)
+	col.add_child(bt)
 	if reason != "":
 		var rq := Pic.requirement(reason)
 		var lk := Lcars.hbox(4)
@@ -653,6 +663,29 @@ func _choice(ch: Dictionary) -> Control:
 	btn.pressed.connect(func(): vm.enqueue(ch))
 	return btn
 
+## "Est. completion" for one queue row: persistent label over the turn count, or a paused state with its reason.
+## The estimate is the core's (it follows the turn resolver: one job finishes per turn, earlier jobs count first).
+func _queue_eta(it: Dictionary, industry: int) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
+	var l := Lcars.label("Est. completion", "Muted", 11)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.add_child(l)
+	var eta := int(it["eta"])
+	var row: HBoxContainer
+	if eta > 0:
+		v.tooltip_text = "Estimated completion: %d turn%s from now at %d industry/turn.\nIncludes the jobs ahead of this one in the queue." % [eta, "" if eta == 1 else "s", industry]
+		row = Pic.num("clock", "%d turn%s" % [eta, "" if eta == 1 else "s"], "", Lcars.accent2(), 18, 15)
+	else:
+		var why := str(it.get("pausedReason", ""))
+		v.tooltip_text = "Paused: %s.\nNo progress is made on this item until that is fixed." % (why if why != "" else "no industry")
+		row = Pic.num("warn", "Paused", "", Lcars.WARN, 18, 15, Lcars.WARN)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(row)
+	return v
+
 ## The build queue: a picture of each item, a bar and the turns, with the order buttons as icons.
 func _queue(c: Dictionary) -> Control:
 	var q := vm.queue()
@@ -661,6 +694,11 @@ func _queue(c: Dictionary) -> Control:
 	var b := Lcars.body(f)
 	if str(detail.get("queueBlocker", "")) != "":
 		b.add_child(Pic.tipped(Lcars.marked("warn", "Blocked", "", 13, Lcars.WARN, 16), str(detail["queueBlocker"])))
+	if not q.is_empty():
+		var note := Lcars.label("Est. completion counts the jobs ahead of an item. Build time (on the cards) is the item alone.", "Muted", 12)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.tooltip_text = "Est. completion = turns until this item is done, working the queue in order. Build time = turns for the item alone."
+		b.add_child(note)
 	if q.is_empty():
 		var es := Lcars.hbox(8)
 		for k in 3:
@@ -691,8 +729,7 @@ func _queue(c: Dictionary) -> Control:
 		mid.add_child(Lcars.meter(it["work"], it["cost"], Lcars.accent() if i == 0 else Lcars.accent2(), 6))
 		mid.add_child(Pic.num("industry", "%s/%s" % [Lcars.fmt(it["work"]), Lcars.fmt(it["cost"])], "Industry invested / needed", Lcars.TEXT3, 14, 12))
 		h.add_child(mid)
-		var eta := Pic.num("clock", ("%d" % int(it["eta"])) if int(it["eta"]) > 0 else "-", "Estimated completion in %d turns at %d industry/turn." % [int(it["eta"]), int(c["economy"]["industry"])] if int(it["eta"]) > 0 else "No industry: this item makes no progress.", Lcars.accent2(), 20, 17)
-		h.add_child(eta)
+		h.add_child(_queue_eta(it, int(c["economy"]["industry"])))
 		col.add_child(h)
 		var foot := Lcars.hbox(2)
 		foot.alignment = BoxContainer.ALIGNMENT_END

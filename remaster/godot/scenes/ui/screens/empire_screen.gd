@@ -80,7 +80,7 @@ func refresh() -> void:
 			{"key": "research", "label": "Research", "num": true, "value": func(c): return int(c["economy"]["research"])},
 			{"key": "energy", "label": "Energy", "num": true, "value": func(c): return int(c["economy"]["energyUsed"]), "text": func(c): return "%d/%d" % [int(c["economy"]["energyUsed"]), int(c["economy"]["energyAvailable"])]},
 			{"key": "credits", "label": "Credits", "num": true, "value": func(c): return int(c["economy"]["net"]), "text": func(c): return Lcars.signed(c["economy"]["net"])},
-			{"key": "building", "label": "Building", "ratio": 2.0, "value": func(c): return c["building"]["name"] if c.get("building") is Dictionary else "", "text": func(c): return ("%s · %dT" % [c["building"]["name"], int(c["building"]["eta"])]) if c.get("building") is Dictionary else "idle"},
+			{"key": "building", "label": "Building", "ratio": 2.0, "value": func(c): return c["building"]["name"] if c.get("building") is Dictionary else "", "text": func(c): return ("%s · %s" % [c["building"]["name"], ("%dT" % int(c["building"]["eta"])) if int(c["building"]["eta"]) > 0 else "paused"]) if c.get("building") is Dictionary else "idle"},
 			{"key": "gov", "label": "Governor", "value": func(c): return c["governor"]["workforce"]},
 		], v["colonies"], "name")
 		table.row_activated.connect(func(c): app.select_system(int(c["systemId"])); app.goto("system"))
@@ -159,7 +159,7 @@ func _colonies_panel() -> Control:
 	for cc in cards:
 		var b := Lcars.row_button(false, 96)
 		b.custom_minimum_size = Vector2(300, 96)
-		b.tooltip_text = "%s: population %d/%d, food %s, industry %d, research %d, morale %d.%s Click to manage." % [cc["name"], cc["pop"], cc["cap"], Fmt.signed(cc["food"]), cc["industry"], cc["research"], cc["morale"], (" Building %s (%dT)." % [cc["building"], cc["eta"]]) if cc["building"] != "" else " Queue idle."]
+		b.tooltip_text = "%s: population %d/%d, food %s, industry %d, research %d, morale %d.%s Click to manage." % [cc["name"], cc["pop"], cc["cap"], Fmt.signed(cc["food"]), cc["industry"], cc["research"], cc["morale"], (" Building %s (%s)." % [cc["building"], ("%dT" % int(cc["eta"])) if int(cc["eta"]) > 0 else "paused"]) if cc["building"] != "" else " Queue idle."]
 		var row := Lcars.row_inner(b, 8, 10)
 		row.add_child(PlanetOrb.make(cc["cls"], 74, cc["id"] * 13))
 		var col := Lcars.vbox(2)
@@ -176,7 +176,7 @@ func _colonies_panel() -> Control:
 		if cc["building"] != "":
 			var bh := Lcars.hbox(6)
 			bh.add_child(Pic.structure(str(cc["building"]), 26))
-			bh.add_child(Pic.num("clock", "%d" % int(cc["eta"]), "Building %s" % cc["building"], Lcars.accent2(), 16, 13))
+			bh.add_child(Pic.num("clock" if int(cc["eta"]) > 0 else "warn", ("%d" % int(cc["eta"])) if int(cc["eta"]) > 0 else "-", ("Building %s" if int(cc["eta"]) > 0 else "Paused: %s") % cc["building"], Lcars.accent2(), 16, 13))
 			col.add_child(bh)
 		else:
 			col.add_child(Pic.num("warn", "", "Queue idle", Lcars.WARN, 20, 13, Lcars.WARN))

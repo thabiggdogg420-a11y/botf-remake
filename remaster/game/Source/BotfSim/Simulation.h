@@ -892,6 +892,13 @@ int shipRange(const Fleet& fleet);
 bool supplied(const GameState& state, const Fleet& fleet, int x, int y);
 std::vector<int> route(const GameState& state, const Fleet& fleet, int x, int y);
 std::string constructionBlocker(const GameState& state, const Colony& colony);
+// Queue estimate that follows the turn resolver exactly: one job finishes per turn at most, overflow carries to the
+// next job, ship jobs get the shipyard industry bonus. turns is 1-based (1 = completes at the next turn end);
+// -1 means the job makes no progress (paused), with the reason in blocker. A blocked job also pauses every job behind it.
+struct QueueEstimate { int turns = -1; std::string blocker; };
+std::vector<QueueEstimate> estimateQueue(const GameState& state, const Colony& colony);
+// Turns to build one project of this cost from nothing, at the colony's current industry (-1: no industry).
+int standaloneBuildTurns(const GameState& state, const Colony& colony, bool ship, int cost);
 int rushCost(const GameState& state, int systemId);
 
 // Modern Campaign Expansion APIs (Planets, Terraforming, Task Forces)

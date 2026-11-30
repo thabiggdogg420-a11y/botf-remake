@@ -650,7 +650,7 @@ void writeColonyBrief(Writer& w, const botf::GameState& s, const botf::Colony& c
         const auto& front = c.queue.front();
         const int cost = constructionCostOf(s, c.systemId, front);
         w.key("building").beginObject().field("name", constructionLabel(s, front)).field("work", front.work).field("cost", cost)
-            .field("eta", e.industry > 0 ? std::max(1, (std::max(0, cost - front.work) + e.industry - 1) / e.industry) : -1).endObject();
+            .field("eta", botf::estimateQueue(s, c).front().turns).endObject();
     }
     w.field("queueBlocker", botf::constructionBlocker(s, c));
     writeEmpireRulesColony(w, s, c);
@@ -1529,7 +1529,7 @@ void writeColonyDetail(Writer& w, int systemId) {
         w.field("cost", ch.industryCost); w.field("upkeep", ch.creditUpkeep);
         w.field("blocker", ch.blocker);
         w.field("isShip", botf::isShip(ch.product));
-        w.field("turns", e.industry > 0 ? std::max(1, (ch.industryCost + e.industry - 1) / e.industry) : -1);
+        w.field("turns", botf::standaloneBuildTurns(d, *c, botf::isShip(ch.product), ch.industryCost));
         if (ch.product == botf::Building::Structure) {
             if (const auto* rec = botf::structures::record(botf::structures::recordIdOf(ch.referenceId))) {
                 w.field("description", rec->description); w.field("effect", botf::structures::effectText(*rec));
@@ -1547,13 +1547,11 @@ void writeColonyDetail(Writer& w, int systemId) {
 
     // Queue with cumulative estimated completion (industry per turn from core economy()).
     w.key("queue").beginArray();
-    int cumulative = 0;
+    const auto estimates = botf::estimateQueue(d, *c);
     const std::string blocker = botf::constructionBlocker(d, *c);
     for (std::size_t i = 0; i < c->queue.size(); ++i) {
         const auto& project = c->queue[i];
         const int cost = constructionCostOf(d, systemId, project);
-        const int remaining = std::max(0, cost - project.work - (i == 0 ? c->overflow : 0));
-        cumulative += remaining;
         w.beginObject();
         w.field("index", static_cast<int>(i));
         w.field("product", enumName(static_cast<int>(project.product), BuildingNames));
@@ -1561,7 +1559,8 @@ void writeColonyDetail(Writer& w, int systemId) {
         w.field("name", constructionLabel(d, project));
         w.field("isShip", botf::isShip(project.product));
         w.field("work", project.work); w.field("cost", cost); w.field("pinned", project.pinned);
-        w.field("eta", e.industry > 0 ? std::max(1, (cumulative + e.industry - 1) / e.industry) : -1);
+        w.field("eta", estimates[i].turns); // -1: paused, see pausedReason
+        w.field("pausedReason", estimates[i].blocker);
         w.endObject();
     }
     w.endArray();
