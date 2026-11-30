@@ -14,7 +14,7 @@
     "preset": "remastered"
    },
    "turns": 50,
-   "result": "13102340320373369604"
+   "result": "13034350892434070540"
   },
   {
    "campaign": {
@@ -26,7 +26,7 @@
     "preset": "ultimate"
    },
    "turns": 50,
-   "result": "4529772451198357880"
+   "result": "16728622555906530160"
   },
   {
    "campaign": {
@@ -38,7 +38,7 @@
     "preset": "balance-of-power"
    },
    "turns": 50,
-   "result": "13220040089749558816"
+   "result": "3386772659100470248"
   },
   {
    "campaign": {
@@ -50,7 +50,7 @@
     "preset": "dominion-war"
    },
    "turns": 50,
-   "result": "13299742740919877190"
+   "result": "4181329133293506318"
   }
  ]
 }

@@ -21,7 +21,7 @@
     }
    },
    "turns": 64,
-   "result": "6537444520798452940",
+   "result": "15262835570197963252",
    "threats": {
     "monsters": true,
     "borg": true,
@@ -54,7 +54,7 @@
     }
    },
    "turns": 50,
-   "result": "15141141912542206900",
+   "result": "1276021104073408348",
    "threats": {
     "monsters": true,
     "borg": true,
@@ -90,7 +90,7 @@
     }
    },
    "turns": 70,
-   "result": "2015612838547616109",
+   "result": "6313832787907326597",
    "threats": {
     "monsters": true,
     "borg": true,
