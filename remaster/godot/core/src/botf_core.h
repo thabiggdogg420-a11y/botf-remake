@@ -19,6 +19,10 @@ public:
     godot::Dictionary request(const godot::String& method, const godot::Dictionary& args = godot::Dictionary());
     // Raw JSON in, raw JSON out (the exact bridge string, for fixtures and byte comparisons).
     godot::String request_json(const godot::String& method, const godot::String& args_json = "{}");
+    // -mudd (docs/design/MUDD-CHEATS.md): the PC client calls this once at start-up when it was launched with -mudd or --mudd.
+    // Not a bridge method, so the browser client cannot reach it. Off by default; with it off the core refuses every Cheat command.
+    void set_mudd(bool enabled);
+    bool is_mudd() const;
 
 protected:
     static void _bind_methods();

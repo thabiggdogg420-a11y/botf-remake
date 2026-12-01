@@ -71,7 +71,7 @@ void logSwallowed(const char* where, int line) {
 // ------------------------------------------------------------------------------------------------
 // Enum name tables. Numbers are always accepted as well, so enum growth in the core keeps working.
 // ------------------------------------------------------------------------------------------------
-constexpr std::array<const char*, 52> CommandTypeNames{
+constexpr std::array<const char*, 53> CommandTypeNames{
     "AssignWorkers", "EnqueueBuilding", "MoveFleet", "Colonize", "ToggleShipyard",
     "CancelFirstConstruction", "PrioritizeLastConstruction", "MoveConstruction",
     "RemoveConstruction", "AllocateResearch", "SendGift", "OfferFriendship",
@@ -86,7 +86,7 @@ constexpr std::array<const char*, 52> CommandTypeNames{
     "BuildOutpost", "UpgradeStation", "ResolveEventChoice",
     "DefineBuildTemplate", "DeleteBuildTemplate", "ApplyBuildTemplate", "SetDefaultBuildTemplate",
     "StartMegaproject", "CancelMegaproject", "RefuseCallToArms",
-    "SetEmergencyProgram", "ResolveAftermath", "SetFleetOrder", "CommissionFlagship", "RenameFlagship"};
+    "SetEmergencyProgram", "ResolveAftermath", "SetFleetOrder", "CommissionFlagship", "RenameFlagship", "Cheat"};
 constexpr std::array<const char*, 2> StationTypeNames{"Outpost", "Starbase"};
 constexpr std::array<const char*, 6> FeatureKeys{"Nebula", "Wormhole", "BlackHole", "NeutronStar", "IonStorm", "SubspaceRift"};
 constexpr std::array<const char*, 7> EventKeys{"Plague", "SupernovaWarning", "SubspaceRift", "TradeBoom", "DerelictVessel",
@@ -354,6 +354,9 @@ std::string describeCommand(const botf::GameState& s, const botf::Command& c) {
         return fleet(c.fleetId) + ": commission as the flagship";
     case botf::CommandType::RenameFlagship:
         return fleet(c.fleetId) + (c.templateName.empty() ? ": restore the flagship's own name" : ": rename the flagship '" + c.templateName + "'");
+    case botf::CommandType::Cheat:   // Schema 28 (-mudd): the original game's cheats
+        return std::string("MUDD cheat: ") + (c.eventOption == botf::cheats::Research ? "finish the current research"
+            : c.eventOption == botf::cheats::Credits ? "10,000 credits" : c.eventOption == botf::cheats::RevealMap ? "reveal the whole map" : botf::cheats::kindName(c.eventOption));
     case botf::CommandType::SetFleetOrder:
         return fleet(c.fleetId) + (c.eventOption == 0 ? ": stand down" : c.eventOption == 1 ? ": hold an intercept post"
             : ": raid " + systemLabel(s, c.systemId));
@@ -1076,6 +1079,8 @@ void writeView(Writer& w) {
     w.field("era", static_cast<int>(s.startingEra)); w.field("eraName", botf::startingEraName(s.startingEra));
     w.field("erasRule", s.rules.eras); w.field("year", botf::campaignYear(s) ? botf::campaignYear(s) : botf::scenarios::yearOf(s)); w.field("techCap", botf::techCap(s)); // Schema 22 (and the scenario year, schema 25)
     w.field("contentVersion", botf::ContentVersion); w.field("saveVersion", botf::SaveVersion);
+    if (s.cheated) w.field("cheated", true);   // Schema 28 (-mudd): written only once a cheat was used, so a normal view is unchanged
+    if (botf::cheats::enabled()) w.field("mudd", true);   // the process runs in -mudd mode
     w.field("outcome", s.outcome == botf::CampaignOutcome::Victory ? "victory" : s.outcome == botf::CampaignOutcome::Defeat ? "defeat" : "ongoing");
     w.field("winner", s.winnerEmpire);
     w.field("canPlayOn", botf::canPlayOn(s)); w.field("playingOnFrom", s.playingOnFrom);   // C4

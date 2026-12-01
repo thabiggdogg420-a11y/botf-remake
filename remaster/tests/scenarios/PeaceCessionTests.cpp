@@ -189,12 +189,12 @@ int main() {
         }
         submit(s, makeProposePeaceTermsCommand(s.lastAcceptedCommand + 1, 2, {worldToGive}, {}));
         const std::string pendingText = serialize(s);
-        check(pendingText.starts_with("BOTF_SIM 27 remaster-27\n"), "schema 27 header");
+        check(pendingText.starts_with("BOTF_SIM 28 remaster-28\n"), "schema 28 header");
         const auto pendingBack = deserialize(pendingText);
         check(pendingBack.pending.size() == 1 && pendingBack.pending.front().proposalCedeSystems == std::vector<int>{worldToGive} &&
               serialize(pendingBack) == pendingText && fingerprint(pendingBack) == fingerprint(s), "a pending peace-with-worlds order saves and loads exactly");
         {   // The tail is a schema-27 feature: dressed as a schema-26 save it must be refused.
-            std::string old = pendingText; old.replace(0, std::string("BOTF_SIM 27 remaster-27").size(), "BOTF_SIM 26 remaster-26");
+            std::string old = pendingText; old.replace(0, std::string("BOTF_SIM 28 remaster-28").size(), "BOTF_SIM 26 remaster-26");
             check(!loads(withChecksum(old)), "a schema-26 save carrying world terms is refused");
         }
         TurnReport report = advance(s);
@@ -213,7 +213,7 @@ int main() {
         // The same game, saved before any terms existed, loads from a schema-26 header and comes back out as 27.
         auto fresh = warGame();
         const std::string fresh27 = serialize(fresh);
-        std::string as26 = fresh27; as26.replace(0, std::string("BOTF_SIM 27 remaster-27").size(), "BOTF_SIM 26 remaster-26");
+        std::string as26 = fresh27; as26.replace(0, std::string("BOTF_SIM 28 remaster-28").size(), "BOTF_SIM 26 remaster-26");
         check(loads(withChecksum(as26)), "a schema-26 save with no world terms still loads");
         check(serialize(deserialize(withChecksum(as26))) == fresh27, "and is saved back as schema 27, unchanged otherwise");
 
@@ -269,19 +269,19 @@ int main() {
         const auto* renamed = scenarios::flagshipFleet(g, g.playerEmpire);
         check(renamed && fleetName(*renamed).rfind("U.S.S. Valiant", 0) == 0 && scenarios::flagshipName(*renamed) == "U.S.S. Valiant", "the new name shows (trimmed): '" + (renamed ? fleetName(*renamed) : std::string("?")) + "'");
         const std::string text = serialize(g);
-        check(contains(text, "\nFLAGSHIP_NAMES 1\n1 \"U.S.S. Valiant\"\n") && text.starts_with("BOTF_SIM 27 remaster-27\n"), "the name is saved in FLAGSHIP_NAMES");
+        check(contains(text, "\nFLAGSHIP_NAMES 1\n1 \"U.S.S. Valiant\"\n") && text.starts_with("BOTF_SIM 28 remaster-28\n"), "the name is saved in FLAGSHIP_NAMES");
         const auto back = deserialize(text);
         check(scenarios::flagshipFleet(back, back.playerEmpire) && fleetName(*scenarios::flagshipFleet(back, back.playerEmpire)).rfind("U.S.S. Valiant", 0) == 0 &&
               serialize(back) == text && fingerprint(back) == fingerprint(g), "and loads back: same name, same bytes, same fingerprint");
         {   // The section is a schema-27 feature.
-            std::string old = text; old.replace(0, std::string("BOTF_SIM 27 remaster-27").size(), "BOTF_SIM 26 remaster-26");
+            std::string old = text; old.replace(0, std::string("BOTF_SIM 28 remaster-28").size(), "BOTF_SIM 26 remaster-26");
             check(!loads(withChecksum(old)), "a schema-26 save with FLAGSHIP_NAMES is refused");
             std::string bad = text; bad.replace(bad.find("FLAGSHIP_NAMES 1\n1 "), 19, "FLAGSHIP_NAMES 1\n8 ");
             check(!loads(withChecksum(bad)), "a name for an empire with no flagship is refused");
         }
         {   // Schema 26 saves of flagship games load and keep the pack's names.
             auto plain = newCampaign(setup);
-            std::string old = serialize(plain); old.replace(0, std::string("BOTF_SIM 27 remaster-27").size(), "BOTF_SIM 26 remaster-26");
+            std::string old = serialize(plain); old.replace(0, std::string("BOTF_SIM 28 remaster-28").size(), "BOTF_SIM 26 remaster-26");
             check(loads(withChecksum(old)), "a schema-26 flagship game loads (default names)");
         }
         submit(g, scenarios::makeRenameFlagshipCommand(g.lastAcceptedCommand + 1, fid, ""));

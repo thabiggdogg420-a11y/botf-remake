@@ -40,9 +40,12 @@ namespace botf {
 // proposals may carry ceded/demanded world lists (written only when present, as a tail on the command line and a `proposalTerms` block in the
 // engine text), and the optional FLAGSHIP_NAMES section holds the player-given names (written only while one exists). A schema-26 save loads
 // unchanged, with no worlds in any proposal and the ships' default names.
-// Schemas 4-26 still load and continue.
-inline constexpr const char* ContentVersion = "remaster-27";
-inline constexpr int SaveVersion = 27;
+// schema 28 (the -mudd lane, Simon's ruling 1 Dec 2026; docs/design/MUDD-CHEATS.md) adds the Cheat command and the optional MUDD section: written only
+// once a cheat was used in the game, it marks the save as cheated. A schema-27 save loads unchanged, not cheated. No game that never used a cheat
+// differs from schema 27 by anything but the header.
+// Schemas 4-27 still load and continue.
+inline constexpr const char* ContentVersion = "remaster-28";
+inline constexpr int SaveVersion = 28;
 // D1 (22 Nov 2026): debt costs something, as in the original. With a negative treasury nothing can be bought with credits, and
 // the morale of every colony of that empire drifts down towards DebtMoraleTarget (one point a turn, the normal drift) for as
 // long as the treasury stays negative; below 50 a colony loses a quarter of its industry and research.
@@ -95,7 +98,10 @@ enum class CommandType : int {
     // Appended for schema 25 (Scenarios.h): fleetId names the ship the empire commissions as its flagship.
     CommissionFlagship,
     // Appended for schema 27 (E4): fleetId names the flagship, templateName the new name (1-24 printable characters; empty restores the default).
-    RenameFlagship
+    RenameFlagship,
+    // Appended for schema 28 (the original game's -mudd cheats; docs/design/MUDD-CHEATS.md): eventOption names the cheat (cheats::Kind). Refused
+    // unless the process runs in -mudd mode (cheats::enabled()); using one marks the game cheated for good.
+    Cheat
 };
 enum class CampaignOutcome : int { Ongoing, Victory, Defeat };
 // MaxTechLevel is the classic research cap (every game without the eras rule); HighestTechLevel is the hard ceiling the data
@@ -690,7 +696,22 @@ struct GameState : EmpireState {
     std::vector<int> scenarioFired;
     std::vector<Flagship> flagships;
     std::vector<Secession> secessions;
+    // Schema 28 (docs/design/MUDD-CHEATS.md): true once any -mudd cheat was used in this game. Saved as the optional MUDD section, never cleared.
+    bool cheated = false;
 };
+// The original game's -mudd cheats (docs/design/MUDD-CHEATS.md). Off unless the host calls setEnabled(true), which only the PC client does, and
+// only when it was launched with -mudd. With it off, submit() refuses a Cheat command and nothing else here is reachable.
+namespace cheats {
+enum Kind : int { Research = 1, Credits = 2, RevealMap = 3 };   // original keys F9, F10, F11
+inline constexpr int KindCount = 3;
+inline constexpr std::int64_t CreditsGranted = 10000;
+inline bool& enabledFlag() { static bool on = false; return on; }
+inline bool enabled() { return enabledFlag(); }
+inline void setEnabled(bool on) { enabledFlag() = on; }
+const char* kindName(int kind);                   // "research", "credits", "reveal map"
+void apply(GameState& state, const Command& c);   // the player's empire gets the cheat's effect; marks the game cheated
+Command makeCommand(std::uint64_t id, Kind kind);
+} // namespace cheats
 struct Economy {
     int food = 0, foodDeficit = 0, industry = 0, research = 0;
     int energyUsed = 0, inactiveFactories = 0, inactiveLabs = 0;

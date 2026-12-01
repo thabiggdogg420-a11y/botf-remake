@@ -34,7 +34,7 @@ bool isGameplayCommand(CommandType type) {
         type == CommandType::SetDefaultBuildTemplate || type == CommandType::StartMegaproject ||
         type == CommandType::CancelMegaproject || type == CommandType::SetEmergencyProgram ||
         type == CommandType::ResolveAftermath || type == CommandType::SetFleetOrder || type == CommandType::CommissionFlagship ||
-        type == CommandType::RenameFlagship;
+        type == CommandType::RenameFlagship || type == CommandType::Cheat;
 }
 
 namespace rules_detail {
@@ -81,6 +81,8 @@ void checkCommand(const Command& c) {
         require(c.eventId == 0 && c.eventOption >= 0 && c.eventOption <= 2, "Invalid aftermath fields");
     else if (c.type == CommandType::SetFleetOrder)
         require(c.eventId == 0 && c.eventOption >= 0 && c.eventOption <= 2, "Invalid fleet order fields");
+    else if (c.type == CommandType::Cheat)   // Schema 28: eventOption is the cheat kind
+        require(c.eventId == 0 && c.eventOption >= 1 && c.eventOption <= cheats::KindCount, "Invalid cheat fields");
     else
         require(c.eventId == 0 && c.eventOption == 0, "Invalid event fields");
     if (usesTemplateId) {
@@ -127,6 +129,8 @@ void applyCommand(GameState& state, const Command& command, std::set<int>& order
         scenarios::commission(state, state.playerEmpire, command.fleetId); break;
     case CommandType::RenameFlagship: // Schema 27 (E4): the player renames their flagship
         scenarios::renameFlagship(state, state.playerEmpire, command.fleetId, command.templateName); break;
+    case CommandType::Cheat: // Schema 28: a -mudd cheat (the gate is submit(); a saved draft replays whatever was accepted)
+        cheats::apply(state, command); break;
     default:
         throw std::runtime_error("Not a gameplay-layer command");
     }

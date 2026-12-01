@@ -6,6 +6,8 @@
 
 #include <cmath>
 
+#include "Simulation.h"
+
 extern "C" const char* botf_call(const char* method, const char* args);
 
 namespace botfgd {
@@ -58,9 +60,14 @@ Dictionary BotfCore::request(const String& method, const Dictionary& args) {
     return normalize(json->get_data());
 }
 
+void BotfCore::set_mudd(bool enabled) { botf::cheats::setEnabled(enabled); }
+bool BotfCore::is_mudd() const { return botf::cheats::enabled(); }
+
 void BotfCore::_bind_methods() {
     ClassDB::bind_method(D_METHOD("request", "method", "args"), &BotfCore::request, DEFVAL(Dictionary()));
     ClassDB::bind_method(D_METHOD("request_json", "method", "args_json"), &BotfCore::request_json, DEFVAL("{}"));
+    ClassDB::bind_method(D_METHOD("set_mudd", "enabled"), &BotfCore::set_mudd);
+    ClassDB::bind_method(D_METHOD("is_mudd"), &BotfCore::is_mudd);
 }
 
 } // namespace botfgd

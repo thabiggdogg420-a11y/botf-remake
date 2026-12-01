@@ -766,7 +766,7 @@ static func help(app: App) -> Control:
 			["Esc", "Back, close panel, deselect unit, open menu"], ["Tab / Shift+Tab", "Cycle your ships on the star chart"],
 			["Right-click", "Order menu for a sector (with a unit selected: move, attack, colonize...)"], ["Double-click", "Open your colony's System screen"],
 			["Wheel / drag", "Zoom and pan the star chart"], ["F  /  H", "Fit the charted region  /  centre on the capital"],
-			["Ctrl+K", "Command palette: any screen, colony, fleet or command"], ["F9  /  F10", "Saves  /  settings"],
+			["Ctrl+K", "Command palette: any screen, colony, fleet or command"], ["F9  /  F10", "Saves  /  settings" if not App.mudd else "-mudd: Shift+F9 saves, Shift+F10 settings; F9 research, F10 credits, F11 reveal map"],
 			["E  /  V  /  C", "Galactic events  /  victory  /  chronicle"], ["Q E  or  [ ]", "Previous / next colony on the System screen"],
 			["Alt+Left", "Back to the previous screen"], ["Ctrl+S", "Quick save"], ["?", "This help"]]:
 		var k := Lcars.label(pair[0], "Mono", 16, Lcars.accent2())
