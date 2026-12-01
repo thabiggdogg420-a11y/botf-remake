@@ -532,6 +532,12 @@ static func confirm_quit_game(app: App) -> Control:
 		body += " Progress since your last save will be lost."
 	return app.confirm("Quit game", body, "Quit", func(): app.quit_game())
 
+## Remembers the renderer choice in the browser and reloads through the loader (site root), which reads it.
+static func _set_web_renderer(which: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("(function(){try{localStorage.setItem('botf-renderer','%s')}catch(e){}try{sessionStorage.removeItem('botf-build')}catch(e){}var u=new URL(location.href);u.pathname=u.pathname.replace(/\\/(webgl|webgpu)\\/[^\\/]*$/,'/');u.searchParams.delete('build');location.href=u.toString();})()" % which)
+
 static func settings(app: App) -> Control:
 	var s := app.settings
 	var root := Lcars.vbox(14)
@@ -570,6 +576,23 @@ static func settings(app: App) -> Control:
 			pms.add_child(pt)
 		pm_row.add_child(pms)
 		root.add_child(pm_row)
+	if OS.has_feature("web"):   # the browser renderer: WebGL is the default for every visitor, WebGPU is an opt-in (Simon, 1 Dec 2026)
+		var gfx_row := Lcars.hbox(12)
+		gfx_row.name = "Setting_webRenderer"
+		gfx_row.add_child(_setting_text("Graphics (browser)", "Standard (WebGL) is the default and the smoothest on most PCs. Full graphics (WebGPU) is experimental, Chrome or Edge on a desktop only, and can stutter. Changing it reloads the page; your saves are kept. Mobile mode always uses Standard."))
+		var on_gpu := str(JavaScriptBridge.eval("/\\/webgpu\\/[^\\/]*$/.test(location.pathname) ? 1 : 0")) == "1"
+		var gfx := Lcars.hbox(4)
+		for pair in [["webgl", "Standard"], ["webgpu", "Full (WebGPU)"]]:
+			var rid: String = pair[0]
+			var gt := Lcars.toggle(pair[1], on_gpu == (rid == "webgpu"), func(_on):
+				if on_gpu == (rid == "webgpu"):
+					return
+				app.confirm("Switch graphics?", "The game reloads with %s graphics. Save first if you are mid-campaign (saves stay in this browser)." % ("Full (WebGPU)" if rid == "webgpu" else "Standard (WebGL)"), "Reload",
+					func(): _set_web_renderer(rid)), "Remembered in this browser.")
+			gt.name = "WebRenderer_" + rid
+			gfx.add_child(gt)
+		gfx_row.add_child(gfx)
+		root.add_child(gfx_row)
 	var era_row := Lcars.hbox(12)
 	era_row.name = "Setting_uiEra"
 	era_row.add_child(_setting_text("Interface look", "The LCARS of an era: shapes and colours of TOS, the movies, TNG and DS9, Voyager or the post-Nemesis years."))

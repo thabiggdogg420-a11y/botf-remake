@@ -4516,6 +4516,44 @@ std::string constructionBlocker(const GameState& s, const Colony& c) {
     return {};
 }
 
+std::vector<QueueEstimate> estimateQueue(const GameState& s, const Colony& c) {
+    std::vector<QueueEstimate> out(c.queue.size());
+    if (c.queue.empty()) return out;
+    const int industry = economy(s, c).industry;
+    const int bonus = empire_rules::shipIndustryBonusPercent(s, c);
+    int overflow = c.overflow;
+    int turn = 0;
+    Colony view = c; // Each job is judged as the head of the queue, as the resolver does when it reaches it.
+    for (std::size_t i = 0; i < c.queue.size(); ++i) {
+        view.queue.assign(c.queue.begin() + static_cast<std::ptrdiff_t>(i), c.queue.end());
+        const auto blocker = constructionBlocker(s, view);
+        if (!blocker.empty()) {
+            for (std::size_t j = i; j < out.size(); ++j) out[j].blocker = j == i ? blocker : "Waits behind a paused item";
+            return out;
+        }
+        const auto& project = c.queue[i];
+        const int cost = constructionCost(project, c.ownerId);
+        int perTurn = industry;
+        if (isShip(project)) perTurn = perTurn * (100 + bonus) / 100;
+        if (perTurn <= 0) { for (std::size_t j = i; j < out.size(); ++j) out[j].blocker = "No industry"; return out; }
+        int work = project.work;
+        for (;;) {
+            ++turn;
+            const int available = work + overflow + perTurn;
+            overflow = 0;
+            if (available >= cost) { overflow = available - cost; break; }
+            work = available;
+        }
+        out[i].turns = turn;
+    }
+    return out;
+}
+int standaloneBuildTurns(const GameState& s, const Colony& c, bool ship, int cost) {
+    int perTurn = economy(s, c).industry;
+    if (ship) perTurn = perTurn * (100 + empire_rules::shipIndustryBonusPercent(s, c)) / 100;
+    return perTurn > 0 ? std::max(1, (cost + perTurn - 1) / perTurn) : -1;
+}
+
 namespace {
 // Names for generated systems, in placement order after Sol: real proper names of stars (public astronomical
 // names, several of them familiar from Star Trek charts). None is a capital or a minor race's homeworld, which

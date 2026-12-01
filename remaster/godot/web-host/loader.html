@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BOTF Remastered</title>
-<!-- BOTF Remastered browser loader (WebGPU trial round 2, 19 Nov 2026). Picks the full-graphics Forward+ build (WebGPU)
-     where it is known to run well, otherwise the standard build (WebGL2, Compatibility). Layout on the host:
+<!-- BOTF Remastered browser loader. Every visitor gets the standard build (WebGL2, Compatibility) by default (Simon, 1 Dec 2026:
+     WebGPU stuttered for testers and WebGL was much smoother). The full-graphics Forward+ build (WebGPU) is an opt-in switch
+     (Settings > Graphics in the game, remembered in localStorage 'botf-renderer'). Layout on the host:
        index.html          this page
        webgpu/index.html   the WebGPU fork export (Forward+)
        webgl/index.html    the WebGL export
@@ -13,9 +14,10 @@
        0. Mobile mode (the Desktop | Mobile switch, ?mode=mobile, or touch + a narrow screen: see botf-mode.js) always gets
           WebGL, and the mode is passed on to the game page (?mode= is forwarded; the remembered switch is read there too).
        1. ?build=webgl or ?build=webgpu forces a build (remembered for the tab, so Reload stays on it); ?build=auto clears it.
-       2. Only Chromium desktop browsers (Chrome, Edge) get WebGPU. Firefox's WebGPU ran the 3D views at 1-11 fps in
-          testing, so Firefox gets WebGL until that improves. Safari, mobile and anything else get WebGL (untested on WebGPU).
-       3. No WebGPU, no secure page, no adapter within 3 s, a software/fallback adapter (SwiftShader, Microsoft Basic
+       2. WebGL is the default. Only a visitor who opted in ('botf-renderer' = 'webgpu', set by the Settings switch) is considered
+          for WebGPU, and only on Chromium desktop browsers (Chrome, Edge). Firefox's WebGPU ran the 3D views at 1-11 fps in
+          testing, so Firefox gets WebGL even when opted in. Safari, mobile and anything else get WebGL (untested on WebGPU).
+       3. Opted in, but no WebGPU, no secure page, no adapter within 3 s, a software/fallback adapter (SwiftShader, Microsoft Basic
           Render), limits below what Forward+ needs, or a refused device: WebGL.
      Saves live in the browser's storage for this site, shared by both builds. -->
 <style>
@@ -36,7 +38,7 @@
   var forced = q.get('build');
   if (forced !== 'webgl' && forced !== 'webgpu') { try { forced = sessionStorage.getItem('botf-build'); } catch (e) { forced = null; } }
   function go(which, why) {
-    try { sessionStorage.setItem('botf-build', which); } catch (e) {}
+    if (why === 'chosen') { try { sessionStorage.setItem('botf-build', which); } catch (e) {} } // only an explicit ?build= is remembered for the tab
     window.__botfChoice = { build: which, why: why || '', mode: window.BOTF_MODE || '' };
     if (window.console) console.log('BOTF_LOADER ' + which + (why ? ' (' + why + ')' : ''));
     t.textContent = (which === 'webgpu' ? 'Loading the full-graphics build' : 'Loading the standard build') + (why ? ' (' + why + ')' : '') + '…';
@@ -47,6 +49,9 @@
   }
   if (window.BOTF_MODE === 'mobile') return go('webgl', 'mobile mode');
   if (forced === 'webgl' || forced === 'webgpu') return go(forced, 'chosen');
+  var optIn = null;
+  try { optIn = localStorage.getItem('botf-renderer'); } catch (e) { optIn = null; }
+  if (optIn !== 'webgpu') return go('webgl', 'default');
   var ua = navigator.userAgent || '';
   var brands = (navigator.userAgentData && navigator.userAgentData.brands || []).map(function (b) { return b.brand; }).join(' ');
   var mobile = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|Mobile/i.test(ua);

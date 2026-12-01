@@ -101,6 +101,8 @@ botf_suite(BotfShipRosterTests ShipRosterTests.cpp)
 set_tests_properties(BotfShipRosterTests PROPERTIES TIMEOUT 900)
 # Empire rules (docs/design/EMPIRE-RULES.md, schema 15): dilithium, programs, aftermath, minor conquest, guards.
 botf_suite(BotfEmpireRulesTests EmpireRulesTests.cpp)
+botf_suite(BotfQueueEstimateTests QueueEstimateTests.cpp) # Tester fixes 29 Nov 2026: queue ETA follows the resolver, paused states shown
+target_link_libraries(BotfQueueEstimateTests PRIVATE botf_web_bridge botf_core)
 set_tests_properties(BotfEmpireRulesTests PROPERTIES TIMEOUT 900)
 # Empire slots (docs/design/EMPIRE-SLOTS.md, schema 17): lineups of two to eight majors, Dominion and Borg as majors, migration.
 botf_suite(BotfEmpireSlotsTests EmpireSlotsTests.cpp)
