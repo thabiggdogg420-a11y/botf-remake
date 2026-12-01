@@ -5602,9 +5602,16 @@ void submit(GameState& state, const Command& command) {
     require(command.id > state.lastAcceptedCommand, "Command ID already used or out of order");
     require(command.type != CommandType::Cheat || cheats::enabled(), "Cheats are off: start the game with -mudd");   // Schema 28
     auto next = state;
-    if (command.type == CommandType::Cheat) next.cheated = true;   // the game is marked the moment a cheat is accepted, and stays marked
     next.lastAcceptedCommand = command.id;
-    next.pending.push_back(command);
+    if (command.type == CommandType::Cheat) {
+        // Schema 28: a cheat takes effect the moment it is accepted (the original's keys were instant) and is never left pending, so
+        // the view, the research screen and the fog show it at once. It still goes through submit(), as a numbered command: the
+        // same command log gives the same game everywhere. The game is marked cheated for good.
+        checkCommand(command);
+        cheats::apply(next, command);
+    } else {
+        next.pending.push_back(command);
+    }
     validate(next);
     state = std::move(next);
 }

@@ -1,6 +1,6 @@
 // -mudd cheats (Simon's ruling, 1 Dec 2026; docs/design/MUDD-CHEATS.md, schema 28).
 // Checks: with the flag off every cheat command is refused and nothing in the game changes; with it on each cheat does its effect
-// through a proper command (pending, cancellable, applied by the turn); the cheated mark persists through save and load and is only
+// through a proper numbered command (taking effect at once, never left pending); the cheated mark persists through save and load and is only
 // written once a cheat was used; a schema-27 save loads unchanged; a game that never used a cheat is what it was at schema 27
 // (its text differs from the schema-27 text by the header alone).
 #include "Simulation.h"
@@ -71,38 +71,40 @@ int main() {
         check(throws([&] { submit(t, forged); }) && t.pending.empty(), "flag off: a forged command is refused the same way");
     }
 
-    // ---- Flag on: each cheat does its effect
+    // ---- Flag on: each cheat does its effect, at once, through submit() as a numbered command
     cheats::setEnabled(true);
     {
         auto s = game();
         check(!s.cheated, "a new game is not cheated");
         const auto credits0 = s.credits;
+        const auto id = s.lastAcceptedCommand + 1;
         submit(s, cheat(s, cheats::Credits));
-        check(s.cheated && s.pending.size() == 1 && s.credits == credits0, "credits: accepted as a pending command; the game is marked cheated at once");
-        check(preview(s).credits == credits0 + 10000, "credits: the draft shows +10,000 (F10)");
+        check(s.cheated && s.pending.empty() && s.lastAcceptedCommand == id, "credits: accepted as numbered command " + std::to_string(id) + ", nothing left pending, marked cheated");
+        check(s.credits == credits0 + 10000, "credits: +10,000 at once (F10)");
         auto next = s; advance(next);
         auto plain = game(); advance(plain);
-        check(next.credits == plain.credits + 10000, "credits: the turn applies exactly +10,000 on top of an uncheated turn (" + std::to_string(next.credits) + " vs " + std::to_string(plain.credits) + ")");
+        check(next.credits == plain.credits + 10000, "credits: the turn then runs as an uncheated turn plus the 10,000 (" + std::to_string(next.credits) + " vs " + std::to_string(plain.credits) + ")");
+        check(throws([&] { submit(s, cheats::makeCommand(id, cheats::Credits)); }), "a reused command id is refused");
     }
     {
         auto s = game();
         const auto levels0 = levelsOf(s);
         const auto research0 = s.research;
+        const auto before = s;
         submit(s, cheat(s, cheats::Research));
-        const auto p = preview(s);
-        check(levelsOf(p) > levels0, "research: every project being worked on gains a level (F9): " + std::to_string(levels0) + " -> " + std::to_string(levelsOf(p)));
+        check(levelsOf(s) > levels0, "research: every project being worked on gains a level (F9): " + std::to_string(levels0) + " -> " + std::to_string(levelsOf(s)));
         int worked = 0, advanced = 0;
-        for (int i = 0; i < ResearchFields; ++i) if (s.technologies[static_cast<std::size_t>(i)].allocation > 0) {
+        for (int i = 0; i < ResearchFields; ++i) if (before.technologies[static_cast<std::size_t>(i)].allocation > 0) {
             ++worked;
-            if (p.technologies[static_cast<std::size_t>(i)].level > s.technologies[static_cast<std::size_t>(i)].level) ++advanced;
+            if (s.technologies[static_cast<std::size_t>(i)].level > before.technologies[static_cast<std::size_t>(i)].level) ++advanced;
         }
         check(worked > 0 && worked == advanced, "research: each funded field advanced (" + std::to_string(advanced) + " of " + std::to_string(worked) + ")");
-        for (int i = 0; i < ResearchFields; ++i) if (s.technologies[static_cast<std::size_t>(i)].allocation == 0)
-            check(p.technologies[static_cast<std::size_t>(i)].level == s.technologies[static_cast<std::size_t>(i)].level, "research: an unfunded field " + std::to_string(i) + " is left alone");
-        check(p.research > research0 && !throws([&] { validate(p); }), "research: the points count as gained and the research ledger still balances");
-        check(unspentOf(p) >= 0, "research: no negative points");
+        for (int i = 0; i < ResearchFields; ++i) if (before.technologies[static_cast<std::size_t>(i)].allocation == 0)
+            check(s.technologies[static_cast<std::size_t>(i)].level == before.technologies[static_cast<std::size_t>(i)].level, "research: an unfunded field " + std::to_string(i) + " is left alone");
+        check(s.research > research0 && !throws([&] { validate(s); }), "research: the points count as gained and the research ledger still balances");
+        check(unspentOf(s) >= 0, "research: no negative points");
         auto next = s; advance(next);
-        check(levelsOf(next) >= levelsOf(p), "research: the turn keeps the levels");
+        check(levelsOf(next) >= levelsOf(s), "research: the turn keeps the levels");
         auto again = s; submit(again, cheat(again, cheats::Research)); advance(again);
         check(levelsOf(again) > levelsOf(next), "research: pressing it twice finishes the next project too");
     }
@@ -111,25 +113,21 @@ int main() {
         const auto cells = s.width * s.height;
         check(static_cast<int>(s.explored.size()) < cells, "reveal: a new game does not know the whole map");
         submit(s, cheat(s, cheats::RevealMap));
-        const auto p = preview(s);
-        check(static_cast<int>(p.explored.size()) == cells && std::is_sorted(p.explored.begin(), p.explored.end()), "reveal: every sector is explored (F11)");
+        check(static_cast<int>(s.explored.size()) == cells && std::is_sorted(s.explored.begin(), s.explored.end()), "reveal: every sector is explored (F11)");
         bool allKnown = true;
-        for (const auto& sys : p.systems) if (!explored(p, sys.x, sys.y)) allKnown = false;
+        for (const auto& sys : s.systems) if (!explored(s, sys.x, sys.y)) allKnown = false;
         check(allKnown, "reveal: every system is known to the player");
         auto next = s; advance(next);
         check(static_cast<int>(next.explored.size()) == cells, "reveal: the turn keeps the whole map");
     }
-    {   // A cheat is a proper command: it can be cancelled (the mark stays), and the id sequence holds.
+    {   // Refusals leave the game alone.
         auto s = game();
-        const auto id = s.lastAcceptedCommand + 1;
-        submit(s, cheat(s, cheats::Credits));
-        cancel(s, id);
-        check(s.pending.empty() && s.cheated, "cancelled: nothing pending, but the game stays marked cheated");
-        check(throws([&] { submit(s, cheats::makeCommand(id, cheats::Credits)); }), "a reused command id is refused");
+        const auto before = serialize(s);
         Command bad = cheats::makeCommand(s.lastAcceptedCommand + 1, cheats::Credits); bad.eventOption = 4;
         check(throws([&] { submit(s, bad); }), "an unknown cheat kind is refused");
         Command stray = cheats::makeCommand(s.lastAcceptedCommand + 1, cheats::Credits); stray.systemId = 3;
         check(throws([&] { submit(s, stray); }), "a cheat command carrying another command's fields is refused");
+        check(serialize(s) == before && !s.cheated, "after refusals the game is unchanged and not marked cheated");
     }
 
     // ---- The cheated mark: saved only once a cheat was used, persists through save and load
@@ -142,7 +140,7 @@ int main() {
         const auto text = serialize(s);
         check(text.starts_with("BOTF_SIM 28 remaster-28\n") && contains(text, "\nMUDD 1\n"), "cheat used: schema-28 save with a MUDD section");
         const auto back = deserialize(text);
-        check(back.cheated && back.pending.size() == 1 && back.pending.front().type == CommandType::Cheat, "cheated mark and the pending cheat load back");
+        check(back.cheated && back.credits == s.credits, "the cheated mark and the cheat's effect load back");
         check(serialize(back) == text && fingerprint(back) == fingerprint(s), "the cheated game saves and loads exactly");
         auto turned = s; advance(turned);
         const auto after = serialize(turned);
