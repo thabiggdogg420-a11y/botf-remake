@@ -1,3 +1,16 @@
+BOTF Remastered PC beta (1 Dec 2026, from tester reports)
+
+Colony build estimates (Studio Wis report)
+- Build cards on the Colony screen now say "Build time": how long that item takes on its own at the colony's industry.
+- Queue rows say "Est. completion": turns until that item is done, counting the jobs ahead of it. A line under the queue header explains the difference.
+- The estimate now follows the turn resolver exactly (one job finishes per turn, so two small jobs read 1 and 2 turns, not 1 and 1). A queue held up by a blocked or unpowered shipyard, or by no industry, reads "Paused" with the reason instead of a turn count.
+
+Browser build: WebGL by default (Danyl42 report)
+- The website now opens the WebGL build for every visitor. WebGPU stays available as an opt-in: Settings, Graphics (browser), Full (WebGPU). Your choice is remembered; saves are shared by both.
+
+Original-game cheat flag (createddreams report)
+- Launch with -mudd (or --mudd) for the original's F9 (research), F10 (+10,000 credits) and F11 (reveal map) keys. Saves made while cheating are marked. Saves: schema 28.
+
 BOTF Remastered PC beta (round 9): what changed since 0.1.566
 
 The round 8 notes (Gemini audit fixes) and the 0.1.538 to 0.1.566 notes follow the new ones.
