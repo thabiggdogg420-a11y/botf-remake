@@ -576,8 +576,7 @@ test('-mudd cheats are unreachable from the web bridge (schema 28)', () => {
   const view = call('view');
   assert.equal(view.meta.cheated, undefined, 'the view carries no cheated mark');
   assert.equal(view.meta.mudd, undefined, 'the view carries no mudd flag');
-  assert.ok(!String(call('save').data).includes('
-MUDD '), 'no MUDD section in the save');
+  assert.ok(!String(call('save').data).includes('\nMUDD '), 'no MUDD section in the save');
 });
 
 test('Balance and AI (MOD-7): Expert, planets per star, start colonies, race star types, preset option defaults, schema 24', () => {

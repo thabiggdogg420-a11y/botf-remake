@@ -2350,7 +2350,8 @@
     "work": 0,
     "cost": 100,
     "pinned": false,
-    "eta": 5
+    "eta": 5,
+    "pausedReason": ""
    },
    {
     "index": 1,
@@ -2361,7 +2362,8 @@
     "work": 0,
     "cost": 60,
     "pinned": false,
-    "eta": 8
+    "eta": 8,
+    "pausedReason": ""
    },
    {
     "index": 2,
@@ -2372,7 +2374,8 @@
     "work": 0,
     "cost": 80,
     "pinned": false,
-    "eta": 12
+    "eta": 12,
+    "pausedReason": ""
    }
   ],
   "queueBlocker": "",
