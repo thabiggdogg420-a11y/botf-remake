@@ -12,12 +12,16 @@ CASES = {
  "small-binding": "{info:{vendor:'qualcomm',architecture:'',device:'',description:''},limits:{maxStorageBuffersPerShaderStage:8,maxBindGroups:4,maxTextureDimension2D:8192,maxStorageBufferBindingSize:67108864}}",
  "device-refused": "{info:{vendor:'nvidia',architecture:'',device:'',description:''},limits:%s,requestDevice:function(){return Promise.reject(new Error('x'))}}" % GOOD,
  "adapter-hangs": None,
+ "good-gpu-opted-in": "{info:{vendor:'nvidia',architecture:'',device:'',description:''},limits:%s}" % GOOD,
+ "good-gpu-default": "{info:{vendor:'nvidia',architecture:'',device:'',description:''},limits:%s}" % GOOD,  # 1 Dec 2026: no opt-in -> WebGL
 }
+NO_OPT_IN = {"good-gpu-default"}   # every other case opts in through localStorage 'botf-renderer' so its WebGPU branch is reached
 with sync_playwright() as pw:
     b = pw.chromium.launch(channel="chrome", args=["--mute-audio"])
     for name, ad in CASES.items():
         ctx = b.new_context(); pg = ctx.new_page()
         body = "new Promise(function(){})" if ad is None else "Promise.resolve(Object.assign({requestDevice:function(){return Promise.resolve({destroy:function(){}})}}, %s))" % ad
+        if name not in NO_OPT_IN: pg.add_init_script("try{localStorage.setItem('botf-renderer','webgpu')}catch(e){}")
         pg.add_init_script("Object.defineProperty(navigator,'gpu',{value:{requestAdapter:function(){return %s;}}});" % body)
         pg.goto("http://127.0.0.1:%s/index.html?dry=1&run=stub-%s" % (port, name))
         pg.wait_for_function("window.__botfChoice", timeout=8000)

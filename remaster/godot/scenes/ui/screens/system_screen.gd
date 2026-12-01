@@ -576,7 +576,7 @@ func _choice(ch: Dictionary) -> Control:
 	var btn := Button.new()
 	btn.name = "Choice_%s_%d" % [ch["product"], int(ch["referenceId"])]
 	btn.theme_type_variation = "GhostButton"
-	btn.custom_minimum_size = Vector2(150, 238 if is_ship else ((194 if ChoiceIcon.art(str(ch["name"])) != null else 166) + (22 if reason != "" else 0)))
+	btn.custom_minimum_size = Vector2(150, 284 if is_ship else ((212 if ChoiceIcon.art(str(ch["name"])) != null else 184) + (22 if reason != "" else 0)))
 	btn.disabled = reason != ""
 	btn.add_theme_stylebox_override("normal", Pic.tile_box())
 	btn.add_theme_stylebox_override("hover", Pic.tile_box(true))

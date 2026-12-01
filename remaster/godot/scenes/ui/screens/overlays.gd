@@ -582,7 +582,7 @@ static func settings(app: App) -> Control:
 		gfx_row.add_child(_setting_text("Graphics (browser)", "Standard (WebGL) is the default and the smoothest on most PCs. Full graphics (WebGPU) is experimental, Chrome or Edge on a desktop only, and can stutter. Changing it reloads the page; your saves are kept. Mobile mode always uses Standard."))
 		var on_gpu := str(JavaScriptBridge.eval("/\\/webgpu\\/[^\\/]*$/.test(location.pathname) ? 1 : 0")) == "1"
 		var gfx := Lcars.hbox(4)
-		for pair in [["webgl", "Standard (WebGL)"], ["webgpu", "Full (WebGPU)"]]:
+		for pair in [["webgl", "Standard"], ["webgpu", "Full (WebGPU)"]]:
 			var rid: String = pair[0]
 			var gt := Lcars.toggle(pair[1], on_gpu == (rid == "webgpu"), func(_on):
 				if on_gpu == (rid == "webgpu"):
