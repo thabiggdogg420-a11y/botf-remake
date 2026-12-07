@@ -143,6 +143,11 @@ func auto_balance(industry_first: bool) -> bool:
 	var research: int = max(0, min(int(lim["research"]), rest - int(lim["industry"]))) if industry_first else min(int(lim["research"]), rest / 2)
 	var industry: int = min(int(lim["industry"]), rest - research)
 	draft = {"food": food, "industry": industry, "research": min(int(lim["research"]), rest - industry)}
+	# Nobody left idle while a job is free: with the factories and laboratories full, the rest work the farms (a Balance that
+	# left one citizen idle kept the "idle citizens" hint up forever; lane/first10, Vega with no laboratory).
+	var left := pop - used()
+	if left > 0:
+		draft["food"] = min(int(lim["food"]), int(draft["food"]) + left)
 	return apply_workers()
 
 # ---------------------------------------------------------------------------------------------

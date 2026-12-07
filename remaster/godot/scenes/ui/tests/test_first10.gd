@@ -118,6 +118,8 @@ func _run() -> void:
 	var lim := int(vm.detail["capacityLimits"]["food"])
 	var need := int(c["population"]) + maxi(0, int(c["growth"]["max"]))
 	var fed := int(c["economy"]["food"]) >= need or int(c["workers"]["food"]) >= lim
+	var jobs := lim + int(vm.detail["capacityLimits"]["industry"]) + int(vm.detail["capacityLimits"]["research"])
+	check(int(c["workers"].get("unassigned", 0)) == maxi(0, int(c["population"]) - jobs), "Balance leaves no citizen idle while a job is free (idle %d)" % int(c["workers"].get("unassigned", 0)))
 	check(fed, "Balance feeds next turn's population where farm jobs allow (food %d, need %d, farm workers %d/%d)" % [int(c["economy"]["food"]), need, int(c["workers"]["food"]), lim])
 	# jobs: Vega-like colony with no free jobs -> build, and quiet once a build is queued
 	var saw_nojob := false
