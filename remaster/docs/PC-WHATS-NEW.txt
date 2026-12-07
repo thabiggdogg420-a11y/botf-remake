@@ -1,3 +1,9 @@
+BOTF Remastered PC beta (7 Dec 2026, auto-assign)
+
+Colony focus
+- New citizens now find work on their own, by the colony's focus. Balanced is the default: it feeds the colony first, then spreads the rest. Pick Manual to keep full control; citizens you place by hand are never moved.
+- On the Colony screen the advisor card no longer sits over the Workforce panel, so the Research row stays visible.
+
 BOTF Remastered PC beta (7 Dec 2026, from playtest feedback)
 
 First ten minutes

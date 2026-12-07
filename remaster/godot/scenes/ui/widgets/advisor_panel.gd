@@ -98,6 +98,7 @@ func _place() -> void:
 	var vp := get_parent_area_size() if get_parent() else Vector2(1920, 1080)
 	reset_size()
 	var rects := target_rects()
+	rects.append_array(_keep_clear())
 	var pick := slots(vp, size)[0]
 	for at in slots(vp, size):
 		var mine := Rect2(at, size).grow(10)
@@ -109,6 +110,17 @@ func _place() -> void:
 			break
 	position = pick
 	_highlight_target()
+
+## Rects the card never sits on, whatever it points at: on the Colony screen the Workforce panel (its Research row was hidden
+## by the bottom-left slot at 1920x1080).
+func _keep_clear() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if app == null or app.screen != "system" or app.current_screen() == null:
+		return out
+	var w := app.current_screen().find_child("Workforce", true, false) as Control
+	if w and w.is_visible_in_tree() and w.size.x > 0:
+		out.append(w.get_global_rect())
+	return out
 
 ## Highlights the control the guidance points at: a pulsing ring in the card's colour (the first target found).
 func _highlight_target() -> void:
