@@ -39,6 +39,8 @@
   if (forced !== 'webgl' && forced !== 'webgpu') { try { forced = sessionStorage.getItem('botf-build'); } catch (e) { forced = null; } }
   function go(which, why) {
     if (why === 'chosen') { try { sessionStorage.setItem('botf-build', which); } catch (e) {} } // only an explicit ?build= is remembered for the tab
+    // An opted-in visitor who lands on Standard anyway is told why in Settings > Graphics (browser) instead of a toggle that seems to do nothing.
+    try { if (which === 'webgpu') sessionStorage.removeItem('botf-fallback'); else if (why && why !== 'default' && why !== 'chosen' && why !== 'mobile mode' && localStorage.getItem('botf-renderer') === 'webgpu') sessionStorage.setItem('botf-fallback', why); } catch (e) {}
     window.__botfChoice = { build: which, why: why || '', mode: window.BOTF_MODE || '' };
     if (window.console) console.log('BOTF_LOADER ' + which + (why ? ' (' + why + ')' : ''));
     t.textContent = (which === 'webgpu' ? 'Loading the full-graphics build' : 'Loading the standard build') + (why ? ' (' + why + ')' : '') + '…';
