@@ -27,7 +27,10 @@ $remaster = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 function Invoke-Wsl([string]$Script) {
     $ErrorActionPreference = 'Continue'   # wsl.exe writes warnings to stderr; the exit code is what counts
     # The script goes in on stdin: wsl.exe's own argument handling would expand $VARIABLES before bash sees them.
-    $out = ($Script -replace "`r?`n", "`n") | & wsl.exe -d $Distro -- bash -s 2>&1
+    # Base64 on the command line: piping the script on stdin picks up a BOM and a trailing CR from PowerShell 5.1's $OutputEncoding
+    # ('﻿command: command not found', exit 127, 7 Dec 2026), which read as "tools missing".
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($Script -replace "`r?`n", "`n")))
+    $out = & wsl.exe -d $Distro -- bash -c "echo $b64 | base64 -d | bash" 2>&1
     [pscustomobject]@{ Exit = $LASTEXITCODE; Text = (($out | ForEach-Object { "$_" -replace "`0", '' }) -join "`n") }
 }
 
@@ -41,13 +44,14 @@ $mem = (Invoke-Wsl 'cat /proc/meminfo').Text
 $freeMb = if ($mem -match 'MemAvailable:\s+(\d+)') { [int]([long]$Matches[1] / 1024) } else { 99999 }
 if ($freeMb -lt 4000) { $Jobs = [Math]::Min($Jobs, 2); Write-Host "strict-cpp: only $freeMb MB free in WSL, using -j$Jobs" -ForegroundColor Yellow }
 
+$srcKey = ([BitConverter]::ToString([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($src))) -replace '-', '').Substring(0, 8).ToLower()
 $cfgs = @()
 if ($Only -in 'both', 'gcc')   { $cfgs += @{ Name = 'gcc';   Cxx = 'g++';     San = 'OFF' } }
 if ($Only -in 'both', 'clang') { $cfgs += @{ Name = 'clang'; Cxx = 'clang++'; San = 'ON' } }
 
 $failed = $false
 foreach ($c in $cfgs) {
-    $b = "`$HOME/botf-strict-$($c.Name)"
+    $b = "`$HOME/botf-strict-$($c.Name)-$srcKey"   # one build folder per checkout: a CMake cache refuses a different source dir
     $cmd = "set -o pipefail; cmake -S '$src' -B $b -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=$($c.Cxx) -DBOTF_SANITIZE=$($c.San) >/dev/null && cmake --build $b -j $Jobs 2>&1 | grep -E 'error|warning: ' | cut -c1-300 | head -25; test `${PIPESTATUS[0]} -eq 0"
     $r = Invoke-Wsl $cmd
     if ($r.Exit -eq 0 -and $RunTests) { $r = Invoke-Wsl "ctest --test-dir $b --output-on-failure 2>&1 | tail -15; test `${PIPESTATUS[0]} -eq 0" }

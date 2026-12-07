@@ -1,3 +1,16 @@
+BOTF Remastered PC beta (7 Dec 2026, from playtest feedback)
+
+First ten minutes
+- Quick Start no longer pre-fills the build queue: your first build is your choice. The tutorial lines now say what each step achieves, and the build step rings the Farm when food is about to run short.
+- The food warning says "stops growing" unless the colony will really shrink. The food hint tells you to build a farm when every farm job is filled, or to staff the farms when there is room. Idle citizens with no free job point you to build something.
+- Colony hints open the System screen and ring the control; you do the click, the game no longer does it for you.
+- Balance now leaves nobody idle while a farm job is free, and feeds next turn's growth too.
+- Treaty offers say on the card what Accept does.
+- The header's spending tooltip labels drafted spending and the projected balance separately, the projected balance stays beside Ordered after you Buy, and Remove on a part-built item asks first and says how much industry you lose.
+
+Browser build
+- Music no longer breaks up during long frames (400 ms audio buffer); the system view's shaders are warmed while the page idles, so the first Colony open is smoother; the Settings, Graphics (browser) switch works again from WebGPU back to Standard.
+
 BOTF Remastered PC beta (1 Dec 2026, from tester reports)
 
 Colony build estimates (Studio Wis report)
