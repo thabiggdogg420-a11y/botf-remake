@@ -34,7 +34,7 @@ static func build(session: AppSession) -> Dictionary:
 				"its population will shrink" if shrinks else "it stops growing"], "system", sid)
 			fw["shrinks"] = shrinks
 			fw["farms_full"] = farms_full
-			fw["in_hand"] = farms_full and str(c.get("building", {}).get("name", "")).to_lower().contains("farm")   # a farm is being built
+			fw["in_hand"] = farms_full and _queues_farm(session, sid)   # a farm is in the queue
 			warnings.append(fw)
 		if str(gov.get("queue", "Manual")) == "Manual" and int(c.get("queueLength", 0)) == 0 and not _builds_megaproject(c):
 			var w := _w("queue", "warn", "%s has an empty build queue: its industry (%d) will be wasted." % [c["name"], int(eco["industry"])], "system", sid)
@@ -98,6 +98,15 @@ static func build(session: AppSession) -> Dictionary:
 
 static func _w(kind: String, tone: String, text: String, screen: String, system: int = 0, fleet: int = 0) -> Dictionary:
 	return {"kind": kind, "tone": tone, "text": text, "screen": screen, "system": system, "fleet": fleet}
+
+## Whether a colony's build queue holds a farm (asked only when its farms are full and it is short of food).
+static func _queues_farm(session: AppSession, sid: int) -> bool:
+	var d: Variant = session.core.request("colony", {"systemId": sid})
+	if d is Dictionary:
+		for it in d.get("queue", []):
+			if str(it.get("name", "")).to_lower().contains("farm"):
+				return true
+	return false
 
 static func _builds_megaproject(c: Dictionary) -> bool:
 	return c.get("buildsMegaproject", false)
