@@ -194,7 +194,9 @@ struct Colony {
     std::array<int, 3> upgradeSteps{};
     bool subjugated = false;
     // Colony automation:
-    GovernorPriority workforcePriority = GovernorPriority::Manual;
+    // 7 Dec 2026 (Simon): Balanced is every colony's default focus. The core places new citizens by it for the player's (and a hotseat
+    // human's) colonies; an AI empire's colonies never run it (the growth step gates on humanControlled()), so the AI is unchanged.
+    GovernorPriority workforcePriority = GovernorPriority::Balanced;
     GovernorPriority queuePriority = GovernorPriority::Manual;
     bool workforceManualOverride = false;
     std::string workforceExplanation;
@@ -1030,6 +1032,11 @@ Command makeMoveConstructionCommand(std::uint64_t id, int systemId, int queueInd
 inline constexpr int GrowthIndustryFloorPercent = 25;
 inline constexpr int ResearchIndustryFloorPercent = 20;
 void evaluateWorkforceGovernor(const GameState& state, Colony& colony);
+// A colony under a hand-made assignment (the governor paused): leaves every assigned worker where the player put them and places only
+// the citizens with no job, by the colony's focus (food shortfall first, then the focus order, up to the free job slots). No-op for Manual.
+void placeNewCitizens(const GameState& state, Colony& colony);
+// The empire is played by a person (the seated player or a hotseat human), so its colonies run the focus automation.
+bool humanControlled(const GameState& state, int empireId);
 void evaluateQueueGovernor(const GameState& state, Colony& colony);
 
 // ---------------------------------------------------------------------------

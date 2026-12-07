@@ -42,13 +42,19 @@ static func build(session: AppSession) -> Dictionary:
 				w["fix"] = {"label": "Apply default template", "command": {"type": "ApplyBuildTemplate", "templateId": default_template, "systemId": sid}, "reason": ""}
 			warnings.append(w)
 		var unassigned := int(c.get("workers", {}).get("unassigned", 0))
-		if unassigned > 0 and str(gov.get("workforce", "Manual")) == "Manual":
-			var no_jobs := farms_full and int(wk.get("industry", 0)) >= int(st.get("factories", 0)) * 10 and int(wk.get("research", 0)) >= int(st.get("laboratories", 0)) * 10
-			var ww := _w("workers", "warn", "%s has %d unassigned citizen%s producing nothing%s." % [c["name"], unassigned, "" if unassigned == 1 else "s",
-				": every job is filled" if no_jobs else ""], "system", sid)
-			ww["no_jobs"] = no_jobs
-			ww["in_hand"] = no_jobs and int(c.get("queueLength", 0)) > 0   # new jobs are being built: nothing more to do this turn
-			warnings.append(ww)
+		var manual := str(gov.get("workforce", "Manual")) == "Manual"
+		if unassigned > 0:
+			# 7 Dec 2026 (Simon): under any focus the core places new citizens itself, so the prompt is only for a colony set to Manual
+			# or one where citizens have nowhere useful to go (every farm, powered factory and powered laboratory job is filled).
+			var open_factories := (int(st.get("factories", 0)) - int(eco.get("inactiveFactories", 0))) * 10
+			var open_labs := (int(st.get("laboratories", 0)) - int(eco.get("inactiveLabs", 0))) * 10
+			var no_jobs := farms_full and int(wk.get("industry", 0)) >= (int(st.get("factories", 0)) * 10 if manual else open_factories) and int(wk.get("research", 0)) >= (int(st.get("laboratories", 0)) * 10 if manual else open_labs)
+			if manual or no_jobs:
+				var ww := _w("workers", "warn", "%s has %d unassigned citizen%s producing nothing%s." % [c["name"], unassigned, "" if unassigned == 1 else "s",
+					": every job is filled" if no_jobs else ""], "system", sid)
+				ww["no_jobs"] = no_jobs
+				ww["in_hand"] = no_jobs and int(c.get("queueLength", 0)) > 0   # new jobs are being built: nothing more to do this turn
+				warnings.append(ww)
 		var dead := int(eco.get("inactiveFactories", 0)) + int(eco.get("inactiveLabs", 0))
 		if dead > 0:
 			warnings.append(_w("power", "warn", "%s: %d structures are unpowered (%d/%d energy)." % [c["name"], dead, int(eco["energyUsed"]), int(eco["energyAvailable"])], "system", sid))

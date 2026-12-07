@@ -588,10 +588,10 @@
      }
     },
     "governor": {
-     "workforce": "Manual",
+     "workforce": "Balanced",
      "queue": "Manual",
      "override": false,
-     "workforceExplanation": "",
+     "workforceExplanation": "Reserved 20 food workers to prevent starvation; allocated 10 industry, 10 research (Balanced priority).",
      "queueExplanation": "",
      "warning": ""
     }

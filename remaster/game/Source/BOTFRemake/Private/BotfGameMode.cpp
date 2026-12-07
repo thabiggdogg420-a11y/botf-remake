@@ -7642,8 +7642,8 @@ bool FBotfUiShellAutomationTest::RunTest(const FString& Parameters) {
             const auto* ColInitial = Ui->DraftColony();
             TestTrue(TEXT("Colony exists"), ColInitial != nullptr);
             if (ColInitial) {
-                // 1. Initial baseline: governors are Manual, no manual override flag
-                TestTrue(TEXT("Initial workforce priority is Manual"), ColInitial->workforcePriority == botf::GovernorPriority::Manual);
+                // 1. Initial baseline: workforce focus is Balanced (7 Dec 2026), queue governor Manual, no manual override flag
+                TestTrue(TEXT("Initial workforce priority is Balanced"), ColInitial->workforcePriority == botf::GovernorPriority::Balanced);
                 TestTrue(TEXT("Initial queue priority is Manual"), ColInitial->queuePriority == botf::GovernorPriority::Manual);
                 TestFalse(TEXT("Initial workforceManualOverride is false"), ColInitial->workforceManualOverride);
 

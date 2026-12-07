@@ -359,7 +359,7 @@ func _governor(c: Dictionary) -> Control:
 		var row := Lcars.hbox(6)
 		var why := str(g.get("workforceExplanation" if which == "workforce" else "queueExplanation", ""))
 		var lead := UiIcon.make("population" if which == "workforce" else "build", 26, Lcars.accent2())
-		Pic.tipped(lead, ("Automatically assigns citizens each turn." if which == "workforce" else "Queues construction whenever the build queue runs empty.") + ("\n" + why if why != "" and g[which] != "Manual" else ""))
+		Pic.tipped(lead, ("Places every new citizen by this focus (Balanced feeds the colony first, then spreads the rest). Citizens you assign by hand are never moved." if which == "workforce" else "Queues construction whenever the build queue runs empty.") + ("\n" + why if why != "" and g[which] != "Manual" else ""))
 		lead.custom_minimum_size.x = 38
 		row.add_child(lead)
 		for o in app.meta.get("governors", []):
@@ -372,7 +372,7 @@ func _governor(c: Dictionary) -> Control:
 		row.add_child(Lcars.label(str(g[which]), "Muted", 14))
 		b.add_child(row)
 	if g.get("override", false) and g["workforce"] != "Manual":
-		b.add_child(Lcars.pill("Resume governor", "primary", func(): vm.resume_governor(), "", "Manual staffing is overriding the governor."))
+		b.add_child(Lcars.pill("Resume governor", "primary", func(): vm.resume_governor(), "", "You staffed this colony by hand: those workers stay put, and new citizens still join by the focus. Resume lets the governor re-plan everyone."))
 	if str(g.get("warning", "")) != "":
 		b.add_child(Pic.tipped(Lcars.marked("warn", "Governor warning", "", 13, Lcars.WARN, 16), str(g["warning"])))
 	return f

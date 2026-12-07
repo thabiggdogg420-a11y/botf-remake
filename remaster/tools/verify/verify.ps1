@@ -286,6 +286,7 @@ try {
             @('onboarding', 'res://scenes/ui/tests/test_onboarding.gd'),
             @('first-time-drive', 'res://scenes/ui/tests/test_first_time_drive.gd'),
             @('first10', 'res://scenes/ui/tests/test_first10.gd'),
+            @('auto-assign', 'res://scenes/ui/tests/test_auto_assign.gd'),
             @('klaxon', 'res://scripts/audio/tests/klaxon_dump.gd'),
             @('mod9', 'res://scenes/ui/tests/test_mod9.gd'),
             @('battle-timeline', 'res://scenes/battle/tests/test_battle_timeline.gd'),

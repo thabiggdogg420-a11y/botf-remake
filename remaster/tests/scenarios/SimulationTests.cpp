@@ -271,6 +271,65 @@ std::string rejectionMessage(const std::function<void()>& fn) {
 }
 
 void remasterScenarios(int& passed) {
+    // 7 Dec 2026 (Simon): new citizens join automatically by the colony's focus; Balanced is every colony's default.
+    run("colony focus: an untouched colony stays fed, grows and keeps nobody idle for 50 turns", [] {
+        for (int seed : {1999, 31337, 424242}) {
+            auto s = botf::generateReferenceCampaign(seed);
+            const int startPop = playerHome(s).population;
+            int popBefore = startPop;
+            check(playerHome(s).workforcePriority == botf::GovernorPriority::Balanced, "Balanced is the default focus");
+            for (int t = 0; t < 50; ++t) {
+                botf::advance(s);
+                const auto& c = playerHome(s);
+                const auto e = botf::economy(s, c);
+                check(c.population >= popBefore, "The colony never shrinks (starvation) with no orders");
+                popBefore = c.population;
+                const int jobs = c.farms * 10 + std::min(c.factories, c.energy / 5) * 10 + std::min(c.laboratories, std::max(0, c.energy - c.factories * 5) / 5) * 10;
+                const int idle = c.population - c.foodWorkers - c.industryWorkers - c.researchWorkers;
+                check(idle == 0 || c.population >= jobs, "No citizen idles while a job slot is free");
+                check(e.food >= c.population || c.foodWorkers == c.farms * 10 || c.foodWorkers == c.population, "Fed, or every farm job is filled");
+            }
+            check(playerHome(s).population > startPop, "The colony grew");
+        }
+    }, passed);
+    run("colony focus: a hand-made assignment is never moved; only the new citizen is placed", [] {
+        auto s = botf::generateReferenceCampaign(31337);
+        const int sys = playerHome(s).systemId;
+        botf::Command assign;
+        assign.id = s.lastAcceptedCommand + 1; assign.type = botf::CommandType::AssignWorkers; assign.systemId = sys;
+        assign.foodWorkers = 20; assign.industryWorkers = 10; assign.researchWorkers = 10;   // a full 40 on a 40-citizen colony
+        botf::submit(s, assign);
+        botf::advance(s);
+        const auto& c = playerHome(s);
+        check(c.workforceManualOverride, "A hand-made assignment pauses the full re-plan");
+        check(c.population == 41, "The colony grew by one citizen");
+        check(c.foodWorkers == 20 && c.researchWorkers == 10, "Food and research hands were not moved");
+        check(c.industryWorkers == 11, "The new citizen took a free factory job (Balanced)");
+        // A hand assignment that leaves a shortfall is not rebalanced either, and the next arrivals fill around it.
+        botf::Command again;
+        again.id = s.lastAcceptedCommand + 1; again.type = botf::CommandType::AssignWorkers; again.systemId = sys;
+        again.foodWorkers = 20; again.industryWorkers = 1; again.researchWorkers = 10;
+        botf::submit(s, again);
+        botf::advance(s);
+        const auto& d = playerHome(s);
+        check(d.foodWorkers >= 20 && d.industryWorkers >= 1 && d.researchWorkers >= 10 && d.workforceManualOverride, "Hand-made counts only ever grow by the placed citizens");
+        check(d.population - d.foodWorkers - d.industryWorkers - d.researchWorkers == 0, "The citizens with no job were all placed");
+    }, passed);
+    run("colony focus: Manual leaves new citizens unassigned, an AI colony never runs the focus, an old Manual save stays Manual", [] {
+        auto s = botf::generateReferenceCampaign(1999);
+        auto& home = playerHome(s);
+        home.workforcePriority = botf::GovernorPriority::Manual;
+        for (int t = 0; t < 4; ++t) botf::advance(s);
+        const auto& c = playerHome(s);
+        check(c.population - c.foodWorkers - c.industryWorkers - c.researchWorkers == c.population - 40, "Manual: citizens that arrived stay unassigned");
+        for (const auto& col : s.colonies) {
+            if (col.ownerId != s.playerEmpire) check(col.workforceExplanation.empty(), "An AI colony never runs the focus automation");
+        }
+        const auto text = botf::serialize(s);
+        const auto loaded = botf::deserialize(text);
+        check(botf::colonyAt(loaded, home.systemId)->workforcePriority == botf::GovernorPriority::Manual, "A saved Manual focus loads as Manual");
+        check(botf::serialize(loaded) == text, "Manual save round-trips");
+    }, passed);
     run("regression: queue governor probes farm capacity without exceeding population", [] {
         // Seed 1999 with Balanced/Balanced governors used to throw "Workforce exceeds
         // population" around turn 4 from advance(), preview() and deserialize().
@@ -328,7 +387,7 @@ void remasterScenarios(int& passed) {
                 captured = true;
                 check(botf::minorAt(s, systemId)->memberOf == 1, "Minor membership did not follow the conquest");
                 check(colony->queue.empty() && colony->morale < 50 &&
-                    colony->workforcePriority == botf::GovernorPriority::Manual, "Conquest effects missing");
+                    colony->workforcePriority == botf::GovernorPriority::Balanced, "Conquest effects missing");
                 check(botf::empire(s, 2).credits != creditsBefore, "Previous owner was not credited for the turn");
                 if (reference) check(botf::minorDiplomacy(s, systemId)->membershipOwner == 1,
                     "Modern diplomacy did not follow the new membership");
@@ -1033,7 +1092,7 @@ int main() {
         }, passed);
         run("population resolves atomically, frees workers after losses, and resumes RNG", [] {
             auto s = botf::generate(1999); s.populationEnabled = true;
-            auto& c = s.colonies[0]; c.population = 40; c.foodWorkers = 0; c.industryWorkers = 20; c.researchWorkers = 10;
+            auto& c = s.colonies[0]; c.workforcePriority = botf::GovernorPriority::Manual; c.population = 40; c.foodWorkers = 0; c.industryWorkers = 20; c.researchWorkers = 10;
             botf::advance(s); check(s.colonies[0].population == 36 && s.colonies[0].industryWorkers == 20, "Unassigned population losses changed staffing");
             s.colonies[0].population = 30;
             botf::advance(s); check(s.colonies[0].population == 27 && s.colonies[0].industryWorkers == 17 && s.colonies[0].researchWorkers == 10, "Staffing exceeded survivors");
@@ -2893,8 +2952,8 @@ int main() {
             auto& col = s.colonies.front();
             const int sysId = col.systemId;
 
-            // Initially default to Manual
-            check(col.workforcePriority == botf::GovernorPriority::Manual, "Default workforce priority is Manual");
+            // Initially: Balanced focus (7 Dec 2026), Manual queue
+            check(col.workforcePriority == botf::GovernorPriority::Balanced, "Default workforce priority is Balanced");
             check(col.queuePriority == botf::GovernorPriority::Manual, "Default queue priority is Manual");
             check(!col.workforceManualOverride, "Default manual override is false");
 
@@ -2994,9 +3053,10 @@ int main() {
             botf::advance(s);
             auto* current = const_cast<botf::Colony*>(botf::colonyAt(s, sysId));
             check(current->workforceManualOverride, "AssignWorkers flagged workforceManualOverride = true");
-            check(current->foodWorkers == 20, "Manual food workers retained");
-            check(current->industryWorkers == 10, "Manual industry workers retained");
-            check(current->researchWorkers == 5, "Manual research workers retained");
+            // The hand-made staffing stays; the citizens who arrived since are placed by the focus on top of it (7 Dec 2026).
+            check(current->foodWorkers >= 20, "Manual food workers retained");
+            check(current->industryWorkers >= 10, "Manual industry workers retained");
+            check(current->researchWorkers >= 5, "Manual research workers retained");
 
             // Clear override command resumes governor
             auto clearCmd = botf::makeClearGovernorOverrideCommand(s.lastAcceptedCommand + 1, sysId);

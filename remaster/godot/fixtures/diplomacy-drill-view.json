@@ -82,7 +82,7 @@
    "researchReserve": 0,
    "intelligence": 5,
    "researchOutput": 10,
-   "industry": 21,
+   "industry": 23,
    "food": 42,
    "population": 41,
    "memberBonuses": {
@@ -545,9 +545,9 @@
     },
     "workers": {
      "food": 20,
-     "industry": 10,
+     "industry": 11,
      "research": 10,
-     "unassigned": 1
+     "unassigned": 0
     },
     "structures": {
      "farms": 2,
@@ -564,7 +564,7 @@
     "economy": {
      "food": 42,
      "foodDeficit": 0,
-     "industry": 21,
+     "industry": 23,
      "research": 10,
      "energyUsed": 20,
      "energyAvailable": 21,
@@ -596,10 +596,10 @@
      "enabled": false
     },
     "governor": {
-     "workforce": "Manual",
+     "workforce": "Balanced",
      "queue": "Manual",
      "override": false,
-     "workforceExplanation": "",
+     "workforceExplanation": "Reserved 20 food workers to prevent starvation; allocated 11 industry, 10 research (Balanced priority).",
      "queueExplanation": "",
      "warning": ""
     }

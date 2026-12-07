@@ -82,7 +82,7 @@
    "researchReserve": 0,
    "intelligence": 25,
    "researchOutput": 10,
-   "industry": 21,
+   "industry": 27,
    "food": 42,
    "population": 43,
    "memberBonuses": {
@@ -509,9 +509,9 @@
     },
     "workers": {
      "food": 20,
-     "industry": 10,
+     "industry": 13,
      "research": 10,
-     "unassigned": 3
+     "unassigned": 0
     },
     "structures": {
      "farms": 2,
@@ -528,7 +528,7 @@
     "economy": {
      "food": 42,
      "foodDeficit": 1,
-     "industry": 21,
+     "industry": 27,
      "research": 10,
      "energyUsed": 25,
      "energyAvailable": 26,
@@ -553,7 +553,7 @@
      "name": "Farm",
      "work": 0,
      "cost": 60,
-     "eta": 3
+     "eta": 2
     },
     "queueBlocker": "",
     "empireRules": {
@@ -582,12 +582,12 @@
      }
     },
     "governor": {
-     "workforce": "Manual",
+     "workforce": "Balanced",
      "queue": "Manual",
      "override": false,
-     "workforceExplanation": "",
+     "workforceExplanation": "Maximum farm capacity cannot feed population (42/43 food): build more farms or advance Biotech research; assigned all 20 available workers to farms.",
      "queueExplanation": "",
-     "warning": ""
+     "warning": "Maximum farm capacity cannot feed population (42/43 food): build more farms or advance Biotech research"
     }
    }
   ],
@@ -847,6 +847,12 @@
     "severity": "alert",
     "systemId": 1,
     "text": "Sol: food shortage of 1"
+   },
+   {
+    "kind": "governor",
+    "severity": "warn",
+    "systemId": 1,
+    "text": "Sol: Maximum farm capacity cannot feed population (42/43 food): build more farms or advance Biotech research"
    },
    {
     "kind": "proposal",

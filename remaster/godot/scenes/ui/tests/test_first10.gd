@@ -47,6 +47,13 @@ func _quick() -> void:
 	app.close_all_modals()
 	await frames(4)
 
+## The first-ten checks below describe a colony staffed by hand. Since 7 Dec 2026 every colony starts on the Balanced focus, which
+## places new citizens itself (test_auto_assign.gd covers that), so these sections set the focus to Manual first.
+func _manual() -> void:
+	for c in app.view["colonies"]:
+		app.session.issue({"type": "SetColonyGovernor", "systemId": int(c["systemId"]), "governorWorkforce": "Manual", "governorQueue": "Manual"}, [], "")
+	await frames(2)
+
 func _end_turn() -> void:
 	app.close_all_modals()
 	app.end_turn()
@@ -74,6 +81,7 @@ func _run() -> void:
 	check(int(_home().get("queueLength", -1)) == 0 and app.view.get("pending", []).is_empty(), "Quick Start opens with an empty queue and no orders the player did not give (queue %d)" % int(_home().get("queueLength", -1)))
 	check(NewCampaignVM.new(app.session).options().get("starterQueue", true), "Custom games keep the starter queue")
 	# food: leave the farms as they are and let it grow into a shortfall
+	await _manual()
 	var w := {}
 	for t in 6:
 		await _end_turn()
@@ -107,6 +115,7 @@ func _run() -> void:
 	check(not str(rg.get("text", "")).contains("every colony is busy") and not str(rg.get("text", "")).contains("Every colony is busy"), "with warnings set aside the advisor does not say every colony is busy: %s" % rg.get("text", ""))
 	# balance: next turn's growth is fed
 	await _quick()
+	await _manual()
 	for t in 2:
 		await _end_turn()
 	var vm := SystemVM.new(app.session)

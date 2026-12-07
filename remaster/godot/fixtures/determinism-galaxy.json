@@ -19,7 +19,7 @@
     "difficulty": "normal"
    },
    "turns": 10,
-   "result": "3844750329527721379",
+   "result": "9163892139463822359",
    "preview": 50
   },
   {
@@ -37,7 +37,7 @@
     "difficulty": "hard"
    },
    "turns": 10,
-   "result": "17429745160771272915",
+   "result": "8230175853619569516",
    "preview": 50
   },
   {
@@ -55,7 +55,7 @@
     "difficulty": "impossible"
    },
    "turns": 10,
-   "result": "463997274958488360",
+   "result": "1697908614583331188",
    "preview": 50
   },
   {
@@ -73,7 +73,7 @@
     "difficulty": "simple"
    },
    "turns": 10,
-   "result": "11049798179968360047",
+   "result": "485347862848843152",
    "preview": 50
   }
  ]

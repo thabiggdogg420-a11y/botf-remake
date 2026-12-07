@@ -51,7 +51,7 @@ std::int64_t unspentOf(const GameState& s) {   // the research ledger: points no
 
 // Measured on main at c36a199 (schema 27, before this lane) with the same seed, orders and turns; the schema-28 text of the
 // same game must equal it past the header line. If this fails the cheat code changed a game that never used a cheat.
-constexpr std::uint64_t BodyHashAfterTenTurns = 6472066261088126028ULL;   // measured on main c36a199
+constexpr std::uint64_t BodyHashAfterTenTurns = 9634969330499334690ULL;   // re-recorded 7 Dec 2026: Balanced is now every colony's default focus (was 6472066261088126028 on main c36a199)
 }
 
 int main() {

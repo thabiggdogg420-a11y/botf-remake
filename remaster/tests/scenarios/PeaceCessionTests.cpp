@@ -202,7 +202,7 @@ int main() {
         check(!relationOf(s, 1, 2).atWar, "the war ended");
         check(given && given->ownerId == 2, "the ceded world belongs to the other side now");
         check(coloniesOf(s, 1) == before1 - 1 && coloniesOf(s, 2) == before2 + 1, "one world moved, none made or lost");
-        check(given && given->morale <= 45 && given->workforcePriority == GovernorPriority::Manual,
+        check(given && given->morale <= 45 && given->workforcePriority == GovernorPriority::Balanced,
               "it arrives with shaken morale (" + std::to_string(given ? given->morale : -1) + ") and no automation (queue " + std::to_string(given ? given->queue.size() : 99) + ")");
         bool said = false;
         for (const auto& e : report.events) if (contains(e, "passed from") && contains(e, "peace terms")) said = true;

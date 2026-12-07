@@ -2152,7 +2152,7 @@ void cedeColony(GameState& next, int systemId, int from, int to, TurnReport* rep
     auto it = std::find_if(next.colonies.begin(), next.colonies.end(), [&](const Colony& c) { return c.systemId == systemId; });
     if (it == next.colonies.end() || it->ownerId != from || !campaignEmpire(next, to)) return;
     it->ownerId = to; it->queue.clear(); it->overflow = 0; it->morale = std::min(it->morale, 40);
-    it->workforcePriority = GovernorPriority::Manual; it->queuePriority = GovernorPriority::Manual; it->workforceManualOverride = false;
+    it->workforcePriority = GovernorPriority::Balanced; it->queuePriority = GovernorPriority::Manual; it->workforceManualOverride = false;
     it->program = 0; it->programTurns = 0;
     const auto sys = std::find_if(next.systems.begin(), next.systems.end(), [&](const System& x) { return x.id == systemId; });
     if (sys != next.systems.end()) {
@@ -3396,7 +3396,7 @@ void resolveInvasions(GameState& s, TurnReport& report) {
             auto trim = [&excess](int& workers) { const int amount = std::min(workers, excess); workers -= amount; excess -= amount; };
             trim(target->industryWorkers); trim(target->researchWorkers); trim(target->foodWorkers);
             // The previous owner's automation settings do not transfer with the colony.
-            target->workforcePriority = GovernorPriority::Manual;
+            target->workforcePriority = GovernorPriority::Balanced;   // the default focus (7 Dec 2026)
             target->queuePriority = GovernorPriority::Manual;
             target->workforceManualOverride = false;
             reveal(s, loc->x, loc->y, fleet.ownerId);
@@ -6069,7 +6069,8 @@ TurnReport advanceWithCombat(GameState& state, const std::function<void(GameStat
         int delta = change.minimum + (change.upwardChances > 0 && bounded(next.rngState, 20000) < static_cast<std::uint64_t>(change.upwardChances) ? 1 : 0);
         if (delta > 0 && empire_rules::programBlocksGrowth(c)) delta = 0; // Cardassian Inquisition: no growth
         c.population += delta;
-        if (c.workforcePriority != GovernorPriority::Manual && !c.workforceManualOverride) {
+        const bool focusRuns = c.workforcePriority != GovernorPriority::Manual && humanControlled(next, c.ownerId);
+        if (focusRuns && !c.workforceManualOverride) {
             evaluateWorkforceGovernor(next, c);
             if (c.ownerId == next.playerEmpire && delta != 0) {
                 report.events.push_back("System " + std::to_string(c.systemId) + ": population " + (delta > 0 ? "+" : "") + std::to_string(delta)
@@ -6082,9 +6083,10 @@ TurnReport advanceWithCombat(GameState& state, const std::function<void(GameStat
             int excess = std::max(0, c.foodWorkers + c.industryWorkers + c.researchWorkers - c.population);
             auto trim = [&excess](int& workers) { const int removed = std::min(workers, excess); workers -= removed; excess -= removed; };
             trim(c.industryWorkers); trim(c.researchWorkers); trim(c.foodWorkers);
+            if (focusRuns) placeNewCitizens(next, c);   // hand-made staffing stays; only the citizens with no job are placed, by the colony's focus
             if (c.ownerId == next.playerEmpire && delta != 0)
                 report.events.push_back("System " + std::to_string(c.systemId) + ": population " + (delta > 0 ? "+" : "") + std::to_string(delta)
-                    + (delta < 0 ? " from food shortage." : ". New citizens are unassigned."));
+                    + (delta < 0 ? " from food shortage." : focusRuns ? ". Governor (" + std::string(governorPriorityName(c.workforcePriority)) + ") assigned citizens." : ". New citizens are unassigned."));
         }
     }
     for (auto& c : next.colonies) {
@@ -6943,7 +6945,7 @@ GameState deserialize(const std::string& text) {
             govSection.imbue(std::locale::classic());
             govSection << "COLONY_GOVERNORS " << s.colonies.size() << '\n';
             for (const auto& c : s.colonies) {
-                govSection << c.systemId << " 0 0 0 0\n";
+                govSection << c.systemId << ' ' << static_cast<int>(c.workforcePriority) << " 0 0 0\n";
             }
             const std::string govToken = govSection.str();
             const auto pos = expectedOld.rfind(govToken);
@@ -7411,11 +7413,11 @@ Command makeMoveConstructionCommand(std::uint64_t id, int systemId, int queueInd
     return c;
 }
 
-void evaluateWorkforceGovernor(const GameState& state, Colony& c) {
-    if (c.workforcePriority == GovernorPriority::Manual || c.workforceManualOverride) {
-        return;
-    }
-
+namespace {
+// The workforce plan. `incremental` false: the governor owns the whole workforce and reassigns every citizen. `incremental` true:
+// the colony's current staffing is held exactly as it is (a hand-made assignment is never moved) and only the citizens with no job
+// are placed, by the same focus rules: food shortfall first, then the focus order, up to each building's free job slots.
+void planWorkforce(const GameState& state, Colony& c, bool incremental) {
     auto calculateColonyEconomy = [&](int foodW, int indW, int resW) {
         Colony temp = c;
         temp.foodWorkers = foodW;
@@ -7423,6 +7425,12 @@ void evaluateWorkforceGovernor(const GameState& state, Colony& c) {
         temp.researchWorkers = resW;
         return economy(state, temp);
     };
+    auto room = [](int cap, int have) { return std::max(0, cap - have); };
+
+    const int heldFood = incremental ? c.foodWorkers : 0;
+    const int heldInd = incremental ? c.industryWorkers : 0;
+    const int heldRes = incremental ? c.researchWorkers : 0;
+    const int toPlace = std::max(0, c.population - heldFood - heldInd - heldRes);
 
     const int maxFarms = c.farms * 10;
     const auto& owner = empire(state, c.ownerId);
@@ -7452,10 +7460,12 @@ void evaluateWorkforceGovernor(const GameState& state, Colony& c) {
         c.governorWarning.clear();
     }
 
-    int foodAssigned = neededFoodWorkers;
-    int remainingPop = c.population - foodAssigned;
-    int indAssigned = 0;
-    int resAssigned = 0;
+    // Food first: the farm workers the colony needs, less the ones already on farms.
+    const int newFood = incremental ? std::min({toPlace, room(neededFoodWorkers, heldFood), room(maxFarms, heldFood)}) : neededFoodWorkers;
+    int foodAssigned = heldFood + newFood;
+    int remainingPop = toPlace - newFood;
+    int indAssigned = heldInd;
+    int resAssigned = heldRes;
 
     // Industry floor (PLAYTEST-FEEDBACK 16 Nov 2026, "entire workforce into food"): once the colony is fed, a quarter of its citizens
     // (a fifth under Research) stay on powered factories whatever the priority, so a governed colony can always build. The Growth
@@ -7463,50 +7473,51 @@ void evaluateWorkforceGovernor(const GameState& state, Colony& c) {
     // and the colony's queue frozen for good.
     if (c.workforcePriority == GovernorPriority::Growth || c.workforcePriority == GovernorPriority::Research) {
         const int percent = c.workforcePriority == GovernorPriority::Growth ? GrowthIndustryFloorPercent : ResearchIndustryFloorPercent;
-        const int floorWorkers = std::min({maxFactories, remainingPop, (c.population * percent + 99) / 100});
+        const int floorTarget = (c.population * percent + 99) / 100;
+        const int floorWorkers = std::min({room(maxFactories, indAssigned), remainingPop, room(floorTarget, indAssigned)});
         indAssigned += floorWorkers;
         remainingPop -= floorWorkers;
     }
 
     if (c.workforcePriority == GovernorPriority::Growth) {
         // Surplus food speeds growth, but only a quarter of the population's worth: the rest of the farms stay open for later.
-        int extraFood = std::min({remainingPop, maxFarms - foodAssigned, std::max(1, c.population / 4)});
+        int extraFood = std::min({remainingPop, room(maxFarms, foodAssigned), std::max(1, c.population / 4)});
         foodAssigned += extraFood;
         remainingPop -= extraFood;
 
-        int extraInd = std::min(remainingPop, maxFactories - indAssigned);
+        int extraInd = std::min(remainingPop, room(maxFactories, indAssigned));
         indAssigned += extraInd;
         remainingPop -= extraInd;
 
-        int extraRes = std::min(remainingPop, maxLabs);
+        int extraRes = std::min(remainingPop, room(maxLabs, resAssigned));
         resAssigned += extraRes;
         remainingPop -= extraRes;
 
-        int spareFood = std::min(remainingPop, maxFarms - foodAssigned); // Anyone left over farms rather than idles.
+        int spareFood = std::min(remainingPop, room(maxFarms, foodAssigned)); // Anyone left over farms rather than idles.
         foodAssigned += spareFood;
         remainingPop -= spareFood;
     } else if (c.workforcePriority == GovernorPriority::Manufacturing) {
-        int extraInd = std::min(remainingPop, maxFactories);
+        int extraInd = std::min(remainingPop, room(maxFactories, indAssigned));
         indAssigned += extraInd;
         remainingPop -= extraInd;
 
-        int extraRes = std::min(remainingPop, maxLabs);
+        int extraRes = std::min(remainingPop, room(maxLabs, resAssigned));
         resAssigned += extraRes;
         remainingPop -= extraRes;
 
-        int extraFood = std::min(remainingPop, maxFarms - foodAssigned);
+        int extraFood = std::min(remainingPop, room(maxFarms, foodAssigned));
         foodAssigned += extraFood;
         remainingPop -= extraFood;
     } else if (c.workforcePriority == GovernorPriority::Research) {
-        int extraRes = std::min(remainingPop, maxLabs);
+        int extraRes = std::min(remainingPop, room(maxLabs, resAssigned));
         resAssigned += extraRes;
         remainingPop -= extraRes;
 
-        int extraInd = std::min(remainingPop, maxFactories - indAssigned);
+        int extraInd = std::min(remainingPop, room(maxFactories, indAssigned));
         indAssigned += extraInd;
         remainingPop -= extraInd;
 
-        int extraFood = std::min(remainingPop, maxFarms - foodAssigned);
+        int extraFood = std::min(remainingPop, room(maxFarms, foodAssigned));
         foodAssigned += extraFood;
         remainingPop -= extraFood;
     } else { // Balanced
@@ -7529,13 +7540,35 @@ void evaluateWorkforceGovernor(const GameState& state, Colony& c) {
     c.industryWorkers = indAssigned;
     c.researchWorkers = resAssigned;
 
-    if (!c.governorWarning.empty()) {
+    if (incremental) {
+        const int placed = toPlace - remainingPop;
+        c.workforceExplanation = "Placed " + std::to_string(placed) + " new citizen" + (placed == 1 ? "" : "s") + " by focus ("
+            + governorPriorityName(c.workforcePriority) + "); the hand-made assignments were left as they are"
+            + (remainingPop > 0 ? "; " + std::to_string(remainingPop) + " have no free job." : ".");
+    } else if (!c.governorWarning.empty()) {
         c.workforceExplanation = c.governorWarning + "; assigned all " + std::to_string(foodAssigned) + " available workers to farms.";
     } else {
         c.workforceExplanation = "Reserved " + std::to_string(neededFoodWorkers) + " food workers to prevent starvation; allocated "
             + std::to_string(indAssigned) + " industry, " + std::to_string(resAssigned) + " research ("
             + governorPriorityName(c.workforcePriority) + " priority).";
     }
+}
+} // namespace
+
+void evaluateWorkforceGovernor(const GameState& state, Colony& c) {
+    if (c.workforcePriority == GovernorPriority::Manual || c.workforceManualOverride) {
+        return;
+    }
+    planWorkforce(state, c, false);
+}
+
+bool humanControlled(const GameState& state, int empireId) {
+    return empireId == state.playerEmpire || std::binary_search(state.hotseatHumans.begin(), state.hotseatHumans.end(), empireId);
+}
+
+void placeNewCitizens(const GameState& state, Colony& c) {
+    if (c.workforcePriority == GovernorPriority::Manual) return;
+    planWorkforce(state, c, true);
 }
 
 void evaluateQueueGovernor(const GameState& state, Colony& c) {

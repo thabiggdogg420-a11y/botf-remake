@@ -20,7 +20,7 @@ static func governors(app: App, vm: EmpireVM = null) -> Control:
 	col.name = "GovernorManager"
 	var lock := _lock(app)
 	var opts: Array = app.meta.get("governors", [])
-	col.add_child(Lcars.para("A governor staffs a colony's citizens (workforce) or refills its build queue when it runs empty (queue) every turn. Manual staffing overrides the workforce governor until you resume it.", Lcars.TEXT3, 13))
+	col.add_child(Lcars.para("A governor staffs a colony's citizens (workforce) or refills its build queue when it runs empty (queue) every turn. Balanced is every colony's default focus: new citizens join automatically (food first). Staffing a colony by hand keeps those workers where you put them; new citizens still join by the focus.", Lcars.TEXT3, 13))
 	var all := Lcars.hbox(6)
 	all.add_child(Lcars.caption("Set every colony"))
 	for which in ["workforce", "queue"]:
@@ -68,7 +68,7 @@ static func governors(app: App, vm: EmpireVM = null) -> Control:
 				t.name = "Gov_%s_%d_%s" % [w2, sid, key2]
 				row.add_child(t)
 		if g.get("override", false) and str(g["workforce"]) != "Manual":
-			row.add_child(Lcars.pill("Resume governor", "primary", func(): vm.resume_governor(sid), lock, "Manual staffing is overriding the governor"))
+			row.add_child(Lcars.pill("Resume governor", "primary", func(): vm.resume_governor(sid), lock, "You staffed this colony by hand: those workers stay put, and new citizens still join by the focus. Resume lets the governor re-plan everyone."))
 		list.add_child(row)
 		var note := EmpireVM.governor_note(g)
 		var why: String = note[0]

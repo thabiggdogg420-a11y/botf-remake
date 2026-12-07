@@ -20,8 +20,8 @@
      "frequency": "frequent"
     }
    },
-   "turns": 64,
-   "result": "15262835570197963252",
+   "turns": 80,
+   "result": "5297483169448464804",
    "threats": {
     "monsters": true,
     "borg": true,
@@ -32,7 +32,7 @@
     "sparesAi": false,
     "disabled": []
    },
-   "spawned": 10
+   "spawned": 11
   },
   {
    "campaign": {
@@ -53,8 +53,8 @@
      "edoStation": true
     }
    },
-   "turns": 50,
-   "result": "1276021104073408348",
+   "turns": 56,
+   "result": "9988869921872642041",
    "threats": {
     "monsters": true,
     "borg": true,
@@ -65,7 +65,7 @@
     "sparesAi": false,
     "disabled": []
    },
-   "spawned": 7
+   "spawned": 9
   },
   {
    "campaign": {
@@ -89,8 +89,8 @@
      "frequency": "normal"
     }
    },
-   "turns": 70,
-   "result": "6313832787907326597",
+   "turns": 42,
+   "result": "7248093291911276268",
    "threats": {
     "monsters": true,
     "borg": true,
@@ -101,7 +101,7 @@
     "sparesAi": false,
     "disabled": []
    },
-   "spawned": 7
+   "spawned": 6
   }
  ]
 }
