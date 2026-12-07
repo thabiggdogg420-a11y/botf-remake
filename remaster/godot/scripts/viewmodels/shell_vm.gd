@@ -43,7 +43,7 @@ func stats() -> Array:
 	var credits := int(e.get("credits", 0))
 	var credit_ex := {"title": "Treasury", "value": "¢" + Fmt.fmt(credits),
 		"parts": [["Colony income (net of upkeep)", Fmt.signed(int(inc.get("colonies", 0))), "good"], ["Trade routes", Fmt.signed(int(inc.get("trade", 0))), ""],
-			["Ship upkeep", "-" + str(int(inc.get("ships", 0))), "alert"], ["Drafted spending this turn", "-" + str(int(inc.get("spend", 0))), ""], ["Net per turn", Fmt.signed(net), "alert" if net < 0 else "good"]],
+			["Ship upkeep", "-" + str(int(inc.get("ships", 0))), "alert"], ["Drafted spending this turn", "-" + Fmt.fmt(drafted_spend()), ""], ["Net per turn", Fmt.signed(net), "alert" if net < 0 else "good"]],
 		"effect": "Orders spend from the treasury when the turn ends. Fewer ships and more trade raise income.",
 		"forecast": ("Treasury runs dry in %d turns at this rate." % int(ceil(float(credits) / -net))) if net < 0 else "Treasury after this turn: ¢%s." % Fmt.fmt(credits + net)}
 	var rr := int(e.get("researchOutput", 0))
@@ -57,7 +57,7 @@ func stats() -> Array:
 		{"cap": "Turn", "icon": "turn", "value": str(int(v["meta"]["turn"])), "delta": "", "tone": "", "tip": "Current turn. Enter ends the turn.",
 			"explain": {"title": "Turn", "value": str(int(v["meta"]["turn"])), "effect": "Every drafted order resolves when the turn ends (Enter)."}},
 		{"cap": TrekText.term(player(), "credits", "Credits"), "icon": "credits", "value": Fmt.fmt(credits), "delta": Fmt.signed(net), "tone": "alert" if net < 0 else "secondary",
-			"tip": "Treasury ¢%s. Per turn: colonies %s, trade %s, ships -%s. Drafted spending ¢%s." % [Fmt.fmt(credits), inc.get("colonies", 0), inc.get("trade", 0), inc.get("ships", 0), e.get("draftCredits", 0)], "explain": credit_ex},
+			"tip": "Treasury ¢%s. Per turn: colonies %s, trade %s, ships -%s. Drafted spending ¢%s. Projected balance ¢%s." % [Fmt.fmt(credits), inc.get("colonies", 0), inc.get("trade", 0), inc.get("ships", 0), Fmt.fmt(drafted_spend()), Fmt.fmt(int(e.get("draftCredits", credits)))], "explain": credit_ex},
 		{"cap": "Research", "icon": "research", "value": "%d/t" % rr, "delta": "", "tone": "info", "tip": "Research points per turn across the empire. Reserve %s." % e.get("researchReserve", 0), "explain": research_ex},
 		{"cap": "Industry", "icon": "industry", "value": str(int(e.get("industry", 0))), "delta": "", "tone": "", "tip": "Total industry per turn of all colonies.",
 			"explain": {"title": "Industry", "value": "%d per turn" % int(e.get("industry", 0)), "effect": "Factory workers produce it; each colony spends its own on its build queue." + (" Idle queues: %s." % ", ".join(sums["idle"]) if sums["idle"].size() > 0 else "")}},
@@ -67,6 +67,12 @@ func stats() -> Array:
 		{"cap": "Intel", "icon": "intel", "value": str(int(e.get("intelligence", 0))), "delta": "", "tone": "tertiary", "tip": "Intelligence points per turn.",
 			"explain": {"title": "Intelligence", "value": str(int(e.get("intelligence", 0))), "effect": "Spent on espionage and sabotage, and on internal security against enemy agents (Intel screen)."}},
 	]
+
+## Credits this turn's drafted orders spend (Buy, purchases): the committed treasury less the projected one. The header used to
+## print the projected balance under the "Drafted spending" label (OrgMartok, 4 Dec).
+func drafted_spend() -> int:
+	var e: Dictionary = view()["empire"]
+	return maxi(0, int(e.get("credits", 0)) - int(e.get("draftCredits", e.get("credits", 0))))
 
 func orders_stat() -> Dictionary:
 	var n: int = view().get("pending", []).size()

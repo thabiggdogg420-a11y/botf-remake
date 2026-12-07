@@ -686,6 +686,16 @@ func _queue_eta(it: Dictionary, industry: int) -> Control:
 	v.add_child(row)
 	return v
 
+## Removing a partly built item asks first and shows the industry that goes with it (OrgMartok, 4-5 Dec); an unstarted one
+## goes at once, as before.
+func _remove(idx: int, nm: String, invested: int, cost: int) -> void:
+	if invested <= 0:
+		vm.remove_item(idx, nm)
+		return
+	var dlg := app.confirm("Remove %s?" % nm, "%s / %s industry invested is lost." % [Lcars.fmt(invested), Lcars.fmt(cost)], "Remove", func(): vm.remove_item(idx, nm))
+	if dlg != null:
+		dlg.name = "RemoveConfirm"
+
 ## The build queue: a picture of each item, a bar and the turns, with the order buttons as icons.
 func _queue(c: Dictionary) -> Control:
 	var q := vm.queue()
@@ -739,7 +749,11 @@ func _queue(c: Dictionary) -> Control:
 		foot.add_child(Lcars.icon_button("▲", "Move up", lock if lock != "" else ("Already first" if i == 0 else ""), func(): vm.move_item(idx, idx - 1)))
 		foot.add_child(Lcars.icon_button("▼", "Move down", lock if lock != "" else ("Already last" if i == q.size() - 1 else ""), func(): vm.move_item(idx, idx + 1)))
 		var nm: String = it["name"]
-		foot.add_child(Lcars.icon_button("✕", "Remove (invested work is lost)", lock, func(): vm.remove_item(idx, nm)))
+		var invested := int(it["work"])
+		var cost := int(it["cost"])
+		var rm := Lcars.icon_button("✕", "Remove (invested work is lost)" if invested <= 0 else "Remove: %s of %s industry is lost" % [Lcars.fmt(invested), Lcars.fmt(cost)], lock, func(): _remove(idx, nm, invested, cost))
+		rm.name = "Remove_%d" % i
+		foot.add_child(rm)
 		col.add_child(foot)
 		b.add_child(card)
 	var pending_buy := vm.pending_buy()
@@ -747,10 +761,14 @@ func _queue(c: Dictionary) -> Control:
 	if not pending_buy.is_empty():
 		buy.add_child(Pic.num("tick", "Ordered", "Purchase ordered - completes at turn end.", Lcars.GOOD, 20, 14, Lcars.GOOD))
 		buy.add_child(Lcars.spacer())
+		var proj := Pic.num("credits", Lcars.fmt(app.view["empire"].get("draftCredits", 0)), "Projected balance: the treasury after this turn's drafted spending.", null, 20, 15)
+		proj.name = "ProjectedBalance"
+		buy.add_child(Lcars.label("Projected", "Muted", 12))
+		buy.add_child(proj)
 		var pid := int(pending_buy["id"])
 		buy.add_child(Lcars.pill("Cancel", "ghost", func(): vm.cancel([pid], "Purchase cancelled.")))
 	else:
-		var bl := Pic.num("credits", Lcars.fmt(detail.get("rushCost", 0)), "Buying finishes the current item at turn end. Treasury %s." % Lcars.fmt(app.view["empire"].get("draftCredits", 0)), null, 22, 17)
+		var bl := Pic.num("credits", Lcars.fmt(detail.get("rushCost", 0)), "Buying finishes the current item at turn end. Projected balance %s." % Lcars.fmt(app.view["empire"].get("draftCredits", 0)), null, 22, 17)
 		bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buy.add_child(bl)
 		var bb := Lcars.pill("Buy", "secondary", func(): vm.buy(), vm.buy_block())
