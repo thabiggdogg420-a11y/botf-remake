@@ -207,6 +207,7 @@ func _fetch_background() -> void:
 	print("web packs: %.1f MB downloaded, %.1f MB from cache" % [AppLoader.bytes_downloaded / 1048576.0, AppLoader.bytes_cached / 1048576.0])
 	web_packs_changed.emit("")
 	_warm_service_worker()
+	_warm_system_webgl.call_deferred()
 	_idle_prefetch()
 
 ## Web (21 Nov): opening New campaign was one 0.5-1.0 s frame (its script compiled, the eight portraits decoded on the main
@@ -350,10 +351,11 @@ func _hide_new_geometry(root: Node, seen: Dictionary) -> Dictionary:
 		g.visible = false
 	return groups
 
-## Shows each group for two frames, in turn. False when the title was left (the warm stops).
-func _reveal_groups(groups: Dictionary, tree: SceneTree) -> bool:
+## Shows each group for two frames, in turn. False when the player left `screens` (the warm stops). `quiet_msec` is how long
+## the player's hands must be still before each step (the system warm asks for longer than the title's).
+func _reveal_groups(groups: Dictionary, tree: SceneTree, screens: Array = ["title"], quiet_msec: int = WARM_QUIET_MSEC) -> bool:
 	for key in groups:
-		if screen != "title":
+		if not screens.has(screen):
 			return false
 		# One instance first, then the rest: a group's first draw can ask for several program variants at once (the planet
 		# globe: plain, instanced and unlit, three 1.3-1.5 s links in one 4.7 s Firefox frame); a lone instance asks for fewer.
@@ -361,10 +363,10 @@ func _reveal_groups(groups: Dictionary, tree: SceneTree) -> bool:
 		for part in [members.slice(0, 1), members.slice(1)]:
 			if part.is_empty():
 				continue
-			if screen != "title":
+			if not screens.has(screen):
 				return false
-			await _warm_gap()   # 26 Nov perf pass: a compile step waits for the player's hands to be still
-			if screen != "title":
+			await _warm_gap(quiet_msec)   # 26 Nov perf pass: a compile step waits for the player's hands to be still
+			if not screens.has(screen):
 				return false
 			var t := LoadTrace.start()
 			for g in part:
@@ -387,11 +389,63 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion or event is InputEventMouseButton or event is InputEventKey or event is InputEventScreenTouch or event is InputEventScreenDrag:
 		last_input_msec = Time.get_ticks_msec()
 
-func _warm_gap() -> void:
+static var screen_changed_msec := 0   ## when the screen last changed (a screen build and its first draws are busy enough)
+
+func _warm_gap(quiet_msec: int = WARM_QUIET_MSEC, max_wait_msec: int = WARM_MAX_WAIT_MSEC) -> void:
 	var tree := get_tree()
 	var t0 := Time.get_ticks_msec()
-	while is_inside_tree() and Time.get_ticks_msec() - last_input_msec < WARM_QUIET_MSEC and Time.get_ticks_msec() - t0 < WARM_MAX_WAIT_MSEC:
+	while is_inside_tree() and Time.get_ticks_msec() - t0 < max_wait_msec 			and (Time.get_ticks_msec() - last_input_msec < quiet_msec or (quiet_msec > WARM_QUIET_MSEC and Time.get_ticks_msec() - screen_changed_msec < quiet_msec)):
 		await tree.process_frame
+
+## WebGL (7 Dec 2026, weblag lane): the Colony (system) screen's first open linked about 40 3D programs in one frame, a 2.4-3.9 s freeze
+## on the RTX 4090 (frame-time and GL traces: tools/verify/web_lag.py --glfirst), with the music underrunning for all of it. After the
+## galaxy warm and the pack downloads, an off-screen SystemView3D is drawn one planet class at a time (its star, corona, orbit rings,
+## structure materials and that class's globe), each step waiting for the player's hands to be still, so the first real open finds the
+## programs compiled. It carries on while the player is on the title, New campaign or the galaxy, and stops on any other screen.
+const WARM_SYSTEM_SCREENS := ["title", "new", "galaxy"]
+const WARM_SYSTEM_CLASSES := ["M", "O", "L", "P", "H", "K", "Y", "GasGiant", "Asteroids"]
+static var _system_warmed := false
+
+const WARM_SYSTEM_QUIET_MSEC := 1500
+const WARM_SYSTEM_MAX_WAIT_MSEC := 12000
+
+func _warm_system_webgl() -> void:
+	if _system_warmed or not OS.has_feature("web") or GpuReadback.webgpu() or DisplayServer.get_name() == "headless":
+		return
+	_system_warmed = true
+	var tree := get_tree()
+	var holder := Control.new()
+	holder.name = "SystemWarmGL"
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.position = Vector2(-4096, -4096)   # off the canvas: its viewport still draws, nothing shows
+	holder.size = Vector2(480, 270)
+	add_child(holder)
+	for i in WARM_SYSTEM_CLASSES.size():
+		if not WARM_SYSTEM_SCREENS.has(screen):
+			break
+		await _warm_gap(WARM_SYSTEM_QUIET_MSEC, WARM_SYSTEM_MAX_WAIT_MSEC)
+		if not WARM_SYSTEM_SCREENS.has(screen):
+			break
+		var t := LoadTrace.start()
+		var planets := [{"name": "Warm", "class": WARM_SYSTEM_CLASSES[i], "capacity": 20 if i == 0 else 0, "maxCapacity": 40}]
+		var structs := {}
+		if i == 0:   # the colony's own works and the shipyard / defence materials, once
+			structs = {"farms": 3, "factories": 3, "laboratories": 3, "powerPlants": 2, "fusionPlants": 1, "refineries": 1, "shipyards": 1, "defenseBatteries": 1}
+		var v := SystemView3D.make(planets, structs, Color(1.0, 0.86, 0.58), 7 + i, Vector2(480, 270))
+		v.spin = false
+		holder.add_child(v)
+		v.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var groups := _hide_new_geometry(v.viewport, {})   # a piece at a time, as the galaxy warm does
+		await tree.process_frame
+		v.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		LoadTrace.done("title warm: system %s build" % WARM_SYSTEM_CLASSES[i], t)
+		await tree.process_frame
+		var ok := await _reveal_groups(groups, tree, WARM_SYSTEM_SCREENS, WARM_SYSTEM_QUIET_MSEC)
+		_drop_galaxy_warm(v)
+		if not ok:
+			break
+	holder.queue_free()
+	LoadTrace.mark("title warm: system shaders done")
 
 ## Web: tells the service worker (web-host/sw.js) the title is up, so it caches the engine files for the next visit.
 func _warm_service_worker() -> void:
@@ -1105,6 +1159,7 @@ func goto(id: String, remember: bool = true) -> void:
 		if history.size() > 12:
 			history.pop_front()
 	screen = id
+	screen_changed_msec = Time.get_ticks_msec()
 	TabReveal.mark_seen(self, id)
 	if _chrome_folded:
 		_chrome_folded = false
