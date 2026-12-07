@@ -1,0 +1,9 @@
+[
+ ["tut-scout", 1032, 290, 1.5],
+ ["tut-star", 527, 261, 2.0],
+ ["tab-colony", 72, 132, 5.0],
+ ["tab-science", 72, 206, 3.5],
+ ["tab-starfleet", 72, 243, 3.5],
+ ["tab-cartography", 60, 95, 3.5],
+ ["end-turn", 1210, 27, 6.0]
+]
