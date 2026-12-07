@@ -532,11 +532,27 @@ static func confirm_quit_game(app: App) -> Control:
 		body += " Progress since your last save will be lost."
 	return app.confirm("Quit game", body, "Quit", func(): app.quit_game())
 
-## Remembers the renderer choice in the browser and reloads through the loader (site root), which reads it.
-static func _set_web_renderer(which: String) -> void:
+## True when the page is one of the two builds of the loader layout (webgl/ and webgpu/ under a loader at the site root). A
+## flat copy (one build at the root, e.g. BOTF-Web-Latest or serve_web.py on a single export) has nothing to switch to.
+static func web_two_build_layout() -> bool:
+	return OS.has_feature("web") and str(JavaScriptBridge.eval("/\\/(webgl|webgpu)\\/[^\\/]*$/.test(location.pathname) ? '1' : '0'")) == "1"
+
+## Why the loader sent an opted-in visitor to Standard (no WebGPU adapter, Firefox, software graphics...), or "".
+static func web_renderer_fallback() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	return str(JavaScriptBridge.eval("(function(){try{return sessionStorage.getItem('botf-fallback')||''}catch(e){return ''}})()"))
+
+## Remembers the renderer choice in the browser and reloads through the loader (site root), which reads it. The other build's
+## page is checked first (HEAD): a host that does not carry it keeps the player here and says so instead of reloading to the same
+## game (the 1 Dec report: the toggle did nothing).
+static func _set_web_renderer(app: App, which: String) -> void:
 	if not OS.has_feature("web"):
 		return
-	JavaScriptBridge.eval("(function(){try{localStorage.setItem('botf-renderer','%s')}catch(e){}try{sessionStorage.removeItem('botf-build')}catch(e){}var u=new URL(location.href);u.pathname=u.pathname.replace(/\\/(webgl|webgpu)\\/[^\\/]*$/,'/');u.searchParams.delete('build');location.href=u.toString();})()" % which)
+	JavaScriptBridge.eval("(function(){window.__botfRenderer='';var root=location.pathname.replace(/\\/(webgl|webgpu)\\/[^\\/]*$/,'/');fetch(root+'%s/index.html',{method:'HEAD',cache:'no-store'}).then(function(r){if(!r.ok){window.__botfRenderer='missing';return;}try{localStorage.setItem('botf-renderer','%s')}catch(e){}try{sessionStorage.removeItem('botf-build');sessionStorage.removeItem('botf-fallback')}catch(e){}var u=new URL(location.href);u.pathname=root;u.searchParams.delete('build');window.__botfRenderer='go';location.href=u.toString();}).catch(function(){window.__botfRenderer='missing';});})()" % [which, which])
+	await app.get_tree().create_timer(2.5).timeout
+	if str(JavaScriptBridge.eval("window.__botfRenderer||''")) == "missing":
+		app.toast("This copy of the game has no %s build, so it stays on the one you are playing." % ("Full (WebGPU)" if which == "webgpu" else "Standard (WebGL)"), "warn", 6.0)
 
 static func settings(app: App) -> Control:
 	var s := app.settings
@@ -579,20 +595,27 @@ static func settings(app: App) -> Control:
 	if OS.has_feature("web"):   # the browser renderer: WebGL is the default for every visitor, WebGPU is an opt-in (Simon, 1 Dec 2026)
 		var gfx_row := Lcars.hbox(12)
 		gfx_row.name = "Setting_webRenderer"
-		gfx_row.add_child(_setting_text("Graphics (browser)", "Standard (WebGL) is the default and the smoothest on most PCs. Full graphics (WebGPU) is experimental, Chrome or Edge on a desktop only, and can stutter. Changing it reloads the page; your saves are kept. Mobile mode always uses Standard."))
-		var on_gpu := str(JavaScriptBridge.eval("/\\/webgpu\\/[^\\/]*$/.test(location.pathname) ? 1 : 0")) == "1"
-		var gfx := Lcars.hbox(4)
-		for pair in [["webgl", "Standard"], ["webgpu", "Full (WebGPU)"]]:
-			var rid: String = pair[0]
-			var gt := Lcars.toggle(pair[1], on_gpu == (rid == "webgpu"), func(_on):
-				if on_gpu == (rid == "webgpu"):
-					return
-				app.confirm("Switch graphics?", "The game reloads with %s graphics. Save first if you are mid-campaign (saves stay in this browser)." % ("Full (WebGPU)" if rid == "webgpu" else "Standard (WebGL)"), "Reload",
-					func(): _set_web_renderer(rid)), "Remembered in this browser.")
-			gt.name = "WebRenderer_" + rid
-			gfx.add_child(gt)
-		gfx_row.add_child(gfx)
-		root.add_child(gfx_row)
+		if not web_two_build_layout():
+			# one build at the site root (BOTF-Web-Latest, a local serve of one export): there is no other build to reload into
+			gfx_row.add_child(_setting_text("Graphics (browser)", "This copy of the game carries one build only (Standard, WebGL), so there is nothing to switch to."))
+			root.add_child(gfx_row)
+		else:
+			var fb := web_renderer_fallback()
+			gfx_row.add_child(_setting_text("Graphics (browser)", "Standard (WebGL) is the default and the smoothest on most PCs. Full graphics (WebGPU) is experimental, Chrome or Edge on a desktop only, and can stutter. Changing it reloads the page; your saves are kept. Mobile mode always uses Standard." + ("
+Full graphics could not start on this browser (%s), so Standard is running." % fb if fb != "" else "")))
+			var on_gpu := str(JavaScriptBridge.eval("/\\/webgpu\\/[^\\/]*$/.test(location.pathname) ? '1' : '0'")) == "1"
+			var gfx := Lcars.hbox(4)
+			for pair in [["webgl", "Standard"], ["webgpu", "Full (WebGPU)"]]:
+				var rid: String = pair[0]
+				var gt := Lcars.toggle(pair[1], on_gpu == (rid == "webgpu"), func(_on):
+					if on_gpu == (rid == "webgpu"):
+						return
+					app.confirm("Switch graphics?", "The game reloads with %s graphics. Save first if you are mid-campaign (saves stay in this browser)." % ("Full (WebGPU)" if rid == "webgpu" else "Standard (WebGL)"), "Reload",
+						func(): _set_web_renderer(app, rid)), "Remembered in this browser.")
+				gt.name = "WebRenderer_" + rid
+				gfx.add_child(gt)
+			gfx_row.add_child(gfx)
+			root.add_child(gfx_row)
 	var era_row := Lcars.hbox(12)
 	era_row.name = "Setting_uiEra"
 	era_row.add_child(_setting_text("Interface look", "The LCARS of an era: shapes and colours of TOS, the movies, TNG and DS9, Voyager or the post-Nemesis years."))

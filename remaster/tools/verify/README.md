@@ -41,3 +41,15 @@ Browser frame-time tools (25 Nov 2026, the choppy-browser round; each is headed 
   `--chrome-arg=--disable-gpu-vsync --chrome-arg=--disable-frame-rate-limit` shows the uncapped cost of a frame.
 - `perf_cpuprof.py`: DevTools CPU profile of the idle title and galaxy.
 Timing taken while another job loads the machine is not clean: note the CPU load and re-measure when quiet.
+
+Click-lag and Graphics toggle tools (7 Dec 2026, the weblag round; headed Chrome, off-screen, always `--mute-audio`):
+- `web_lag.py <build folder> <out> [--tag t] [--cpu 1|4] [--settle-s 8] [--glfirst] [--pass-bar]`: drives title -> Quick Start ->
+  tutorial -> the F-key tabs -> end turn from `web_lag_flow.json`. Per click it records `first_ms` (click to first changed frame),
+  `worst_ms` (longest gap after), `settle_ms` and `blocked_ms`; per phase frame p50/p95/worst; and audio underruns counted by a
+  patched AudioWorklet (nothing is played aloud). "Audible" means the ring ran dry within 0.5 s of real signal. `--glfirst` lists the
+  slowest GL program links. `--pass-bar` exits 1 on a miss and prints a `BAR:` line; `verify.ps1` runs it as `web-click-bar` at 4x.
+  Audio ring: `audio/driver/output_latency.web` in `project.godot` is 400 ms (341 ms ring); the default 4096-sample ring underran on
+  every long frame.
+- `web_toggle_test.py <layout folder> --expect switch|stay`: Settings > Graphics (browser). `switch` needs a two-build layout
+  (loader index.html plus `webgl/` and `webgpu/`) and proves a switch to the other build and back; `stay` needs a flat build and
+  proves the row is replaced by the "one build only" caption and nothing is stored.

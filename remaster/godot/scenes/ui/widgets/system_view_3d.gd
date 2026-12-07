@@ -481,7 +481,14 @@ func planet_screen(i: int) -> Vector2:
 func textures_pending() -> bool:
 	return PlanetBody.pending > 0
 
+## One Shader each, kept for the session (7 Dec 2026): a Shader.new() per view made every open compile its own copy of these two programs,
+## and the off-screen warm-up (App._warm_system_webgl) could not leave them compiled for the real view.
+static var _star_sh: Shader
+static var _halo_sh: Shader
+
 static func _star_shader() -> Shader:
+	if _star_sh != null:
+		return _star_sh
 	var s := Shader.new()
 	s.code = """shader_type spatial;
 render_mode unshaded;
@@ -493,9 +500,12 @@ void fragment() {
 	ALBEDO = c * (1.0 + hdr * 1.6 * ndv);
 }
 """
+	_star_sh = s
 	return s
 
 static func _halo_shader() -> Shader:
+	if _halo_sh != null:
+		return _halo_sh
 	var s := Shader.new()
 	s.code = """shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
@@ -503,6 +513,7 @@ uniform vec3 tint : source_color = vec3(1.0, 0.86, 0.58);
 void vertex() { MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); }
 void fragment() { float d = length(UV - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - d), 2.2) * 0.85; ALBEDO = mix(tint, vec3(1.0, 0.97, 0.88), a); ALPHA = a; }
 """
+	_halo_sh = s
 	return s
 
 # ---------------------------------------------------------------------------------------------

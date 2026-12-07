@@ -600,6 +600,24 @@ if ($wantWeb -and -not $SkipCapture) {
     }
 }
 
+# ---- Phase 3c: web click latency and audio bar (7 Dec 2026, weblag lane: players reported lag on every click and robotic music) ----
+# web_lag.py drives headed, always-muted Chrome (off-screen) through Quick Start, the tutorial galaxy, a star pick, the Colony, Science,
+# Starfleet and Cartography tabs and End turn at Chrome's 4x CPU throttle, timing each real click (pointer-up to the first presented
+# frame, the worst frame gap in the next 1.5 s) and counting the game's AudioWorklet underruns that land while sound is playing.
+# The bar is in web_lag.py bar_for(). Timing under heavy outside load is not clean: a FAIL under load is re-run when quiet.
+if ($wantWeb -and -not $SkipCapture) {
+    $webDir = Join-Path $proj 'build\web'
+    if (Test-Path -LiteralPath (Join-Path $webDir 'index.html')) {
+        $lo = & $python (Join-Path $PSScriptRoot 'web_lag.py') $webDir (Join-Path $run 'lag') --tag verify --cpu 4 --settle-s 8 --pass-bar 2>&1 | Out-String
+        $lc = $LASTEXITCODE
+        $lo | Set-Content -LiteralPath (Join-Path $logs 'web-click-bar.log')
+        $ll = ($lo -split "`n" | Where-Object { $_ -match '^BAR|^audio' } | Select-Object -First 2 | ForEach-Object { $_.Trim() }) -join ' | '
+        Add-Result 'web-click-bar' $(if ($lc -eq 0) { 'ok' } else { 'FAIL' }) $ll
+    } else {
+        Add-Result 'web-click-bar' 'BLOCKED' 'no web export to time'
+    }
+}
+
 # Hull look (hull-look lane): every title fleet and station hull is a hero model (no procedural stand-in, no low-detail model, no white specks),
 # and the web build's packs carry them; then Chrome opens the web build's title for empires 1-5 and the Starbase drill and the hero packs
 # must have been fetched by the last frame. 0 misses on each.
