@@ -148,6 +148,16 @@ func _acks() -> void:
 	check(out.has("voice") and str(out["voice"]).contains(".ack."), "MoveFleet is acknowledged by voice (%s)" % str(out.get("voice", "")))
 	check(sys.campaign_ack({"type": "EnqueueBuilding"}).is_empty(), "queue orders keep the beep only")
 
+## The first enabled button among the controls a hint rings, or null.
+func _ringed_button(panel: AdvisorPanel, g: Dictionary) -> Button:
+	for n in panel.advisor.targets(g):
+		if n is Rect2:
+			continue
+		var c: Control = panel._find_target(app.current_screen() if app.current_screen() else app, str(n))
+		if c is Button and not (c as Button).disabled:
+			return c as Button
+	return null
+
 ## The F3 done-gate.
 func _turn10(backend: String) -> void:
 	await _new_app(backend)
@@ -168,8 +178,11 @@ func _turn10(backend: String) -> void:
 			break
 		var beat: bool = g.get("beat", false)
 		var btn: Button = panel.find_child("AdvisorAct", true, false)
-		if btn == null and not beat:
-			check(false, "advisor shows an action button")
+		var ringed: Button = null
+		if btn == null and not beat and str(g.get("act", "")) == "show":
+			ringed = _ringed_button(panel, g)   # a colony hint on its own System screen: the player uses the ringed control
+		if btn == null and not beat and ringed == null:
+			check(false, "advisor shows an action button, or rings a control to use (%s)" % str(g.get("id", "")))
 			break
 		if g.get("tutorial", false):
 			tutorial_steps[str(g["id"])] = true
@@ -188,6 +201,8 @@ func _turn10(backend: String) -> void:
 		var t0 := int(app.view["meta"]["turn"])
 		if beat:
 			panel.advisor.perform(g)   # a beat has no button: the run does the thing it asks, as the player would
+		elif ringed != null:
+			ringed.pressed.emit()    # the ringed control (a build card, Balance)
 		else:
 			btn.pressed.emit()       # the only input the run gives
 		presses += 1

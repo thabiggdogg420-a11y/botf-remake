@@ -233,9 +233,10 @@ func update() -> void:
 		var nn := Lcars.pill("Not now", "ghost", func(): advisor.dismiss(current); update())
 		nn.name = "AdvisorDismiss"
 		row.add_child(nn)
-	var act := Lcars.pill(str(current["act_label"]), "primary" if str(current.get("tone", "")) != "alert" else "alert", func(): press())
-	act.name = "AdvisorAct"
-	row.add_child(act)
+	if str(current["act_label"]) != "":   # a colony hint on its own System screen: the ringed control is the button
+		var act := Lcars.pill(str(current["act_label"]), "primary" if str(current.get("tone", "")) != "alert" else "alert", func(): press())
+		act.name = "AdvisorAct"
+		row.add_child(act)
 	v.add_child(row)
 	_place.call_deferred()
 

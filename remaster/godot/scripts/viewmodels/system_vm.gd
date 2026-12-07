@@ -127,15 +127,17 @@ func apply_workers() -> bool:
 		return false
 	return issue({"type": "AssignWorkers", "systemId": sid(), "foodWorkers": draft["food"], "industryWorkers": draft["industry"], "researchWorkers": draft["research"]}, p.get("cancelIds", []), "Staffing updated.")
 
-## Feeds the colony (fewest farmers with no food deficit), then splits the rest; `industry_first` maximises industry.
+## Feeds the colony (fewest farmers that feed it after this turn's growth too, so Balance does not leave it short again next
+## turn), then splits the rest; `industry_first` maximises industry. With every farm staffed it feeds what the farms can.
 func auto_balance(industry_first: bool) -> bool:
 	var pop := int(colony()["population"])
 	var lim: Dictionary = detail["capacityLimits"]
+	var need := pop + maxi(0, int(colony().get("growth", {}).get("max", 0)))
 	var food := 0
 	for fv in range(0, min(pop, int(lim["food"])) + 1):
 		food = fv
 		var p: Variant = query("workforcePreview", {"systemId": sid(), "food": fv, "industry": 0, "research": 0})
-		if p is Dictionary and str(p.get("error", "")) == "" and p.has("economy") and int(p["economy"]["foodDeficit"]) == 0:
+		if p is Dictionary and str(p.get("error", "")) == "" and p.has("economy") and int(p["economy"]["food"]) >= need:
 			break
 	var rest := pop - food
 	var research: int = max(0, min(int(lim["research"]), rest - int(lim["industry"]))) if industry_first else min(int(lim["research"]), rest / 2)

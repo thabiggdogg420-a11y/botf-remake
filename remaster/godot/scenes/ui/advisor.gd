@@ -17,18 +17,21 @@ extends RefCounted
 
 ## The five beats. `text` is the one line, `min_turn` the first turn it may appear on.
 const STEPS := [
-	{"id": "scout", "text": "Send your scout to explore. Tap it, then a star.", "act": "explore", "min_turn": 0},
-	{"id": "build", "text": "Your home system. Pick something to build.", "act": "build", "min_turn": 0},
-	{"id": "end_turn", "text": "Orders set. End the turn.", "act": "end_turn", "min_turn": 0},
-	{"id": "log", "text": "What happened this turn. Close it when done.", "act": "close", "min_turn": 0},
-	{"id": "colony", "text": "A free world in reach. Send the colony ship.", "act": "colonize", "min_turn": 1},
+	{"id": "scout", "text": "Chart the stars. Tap your ship, then a lit star.", "act": "explore", "min_turn": 0},
+	{"id": "build", "text": "Your industry builds one thing at a time. Pick one.", "act": "build", "min_turn": 0},
+	{"id": "end_turn", "text": "Orders set. End the turn to carry them out.", "act": "end_turn", "min_turn": 0},
+	{"id": "log", "text": "Your captain's log: what your orders did. Close it.", "act": "close", "min_turn": 0},
+	{"id": "colony", "text": "Settle a second world. Tap the colony ship, then the star.", "act": "colonize", "min_turn": 1},
 ]
+## The build beat's line when the home system's farms are all staffed and food will run short within a few turns of growth
+## (the early food crunch: Braddles 16 Nov, The Indie Feedback Lab 6 Dec). The Farm card is spotlit instead of the first card.
+const BUILD_FARM_TEXT := "Food runs short soon. Build a farm: more farm jobs."
 ## The colony beat gives up after this turn (no free world in reach, or the player went their own way).
 const COLONY_BEAT_LAST_TURN := 5
 
 ## Taught when it first happens, one short line each. `%s` is the diplomacy tab's name for the player's power.
 const EVENT_BEATS := {
-	"contact": {"text": "First contact. Open the %s tab.", "act": "goto:diplomacy"},
+	"contact": {"text": "First contact: a new power. Meet them in the %s tab.", "act": "goto:diplomacy"},
 	"battle": {"text": "Your first battle. Command it, or auto-resolve.", "act": "auto_battle"},
 }
 
@@ -48,8 +51,12 @@ const TEXTS := {
 	"aftermath": ["A world is taken", "Choose what happens to the conquered world. I will take the first choice offered."],
 	"report": ["Captain's log", "Read the log, then close it to carry on."],
 	"queue": ["Idle shipyard", "%s has an empty queue. Its industry goes to waste."],
-	"food": ["Feed your people", "%s is short of food. Its people will shrink."],
-	"workers": ["Idle citizens", "%s has idle citizens producing nothing."],
+	"food": ["Feed your people", "%s is short of food. It stops growing. Put more workers on farms."],
+	"food_shrink": ["Feed your people", "%s is starving. Its people will shrink. Put more workers on farms."],
+	"food_farm": ["Feed your people", "%s is short of food and every farm job is filled. Build a farm."],
+	"workers": ["Idle citizens", "%s has citizens with no job. Give them work."],
+	"workers_nojob": ["Idle citizens", "%s has citizens but no free jobs. Build a farm, factory or laboratory."],
+	"queue_pick": ["Idle shipyard", "%s builds nothing. Pick a build."],
 	"power": ["Power shortage", "%s has unpowered structures. Build a power plant."],
 	"colony_ship": ["Colony ship waiting", "A colony ship has no orders. %s"],
 	"colony_here": ["", "It can settle %s now."],
@@ -57,6 +64,7 @@ const TEXTS := {
 	"idle_fleet": ["Ships standing by", "Ships have no orders. Send one to chart the nearest unknown star."],
 	"credits": ["Treasury", "Credits are running low. Check upkeep on the empire screen."],
 	"ready": ["All stations ready", "Every colony is busy and every ship has orders. End the turn."],
+	"ready_set": ["Orders set", "Nothing urgent left. End the turn."],
 }
 
 var app: App
@@ -179,6 +187,8 @@ func _beat() -> Dictionary:
 	if _beat_done(id) or _beat_unneeded(id):
 		_advance()
 		return {"again": true}
+	if id == "build" and _food_crunch_soon():
+		st["text"] = BUILD_FARM_TEXT
 	st["title"] = ""
 	st["act_label"] = ""
 	st["step"] = i + 1
@@ -302,27 +312,22 @@ func _hint() -> Dictionary:
 	var check := EndTurnVM.build(app.session)
 	for w in check["warnings"]:
 		var id := "%s-%d-%d" % [w["kind"], int(w["system"]), int(w["fleet"])]
-		if _dismissed.get(id, -1) == turn():
-			continue
+		if _dismissed.get(id, -1) == turn() or w.get("in_hand", false):
+			continue   # set aside this turn, or already answered (the farm or the new jobs are in the queue)
 		var cname := str(app.find_by_id("colonies", int(w["system"]), "systemId").get("name", "A colony"))
 		match str(w["kind"]):
 			"queue":
-				var g := _t("queue", "warn", "build", "Queue a build", id, [cname])
-				g["system"] = int(w["system"])
-				if w.has("fix") and str(w["fix"].get("reason", "x")) == "":
-					g["act"] = "fix"
-					g["act_label"] = str(w["fix"]["label"])
-					g["command"] = w["fix"]["command"]
-				return g
-			"food", "workers":
-				var g2 := _t(str(w["kind"]), str(w["tone"]), "balance", "Balance workforce", id, [cname])
-				g2["system"] = int(w["system"])
-				return g2
+				return _show(_t("queue", "warn", "show", "Show me", id, [cname]), int(w["system"]), "build", "")
+			"food":
+				if w.get("farms_full", false):
+					return _show(_t("food_farm", str(w["tone"]), "show", "Show me", id, [cname]), int(w["system"]), "build", "farm")
+				return _show(_t("food_shrink" if w.get("shrinks", false) else "food", str(w["tone"]), "show", "Show me", id, [cname]), int(w["system"]), "workforce", "")
+			"workers":
+				if w.get("no_jobs", false):
+					return _show(_t("workers_nojob", "warn", "show", "Show me", id, [cname]), int(w["system"]), "build", "")
+				return _show(_t("workers", "warn", "show", "Show me", id, [cname]), int(w["system"]), "workforce", "")
 			"power":
-				var g3 := _t("power", "warn", "build", "Queue power plant", id, [cname])
-				g3["system"] = int(w["system"])
-				g3["prefer"] = "power"
-				return g3
+				return _show(_t("power", "warn", "show", "Show me", id, [cname]), int(w["system"]), "build", "power")
 			"colony-ship":
 				var c := _colony_target(app.find_by_id("fleets", int(w["fleet"])))
 				if not c.is_empty():
@@ -334,7 +339,22 @@ func _hint() -> Dictionary:
 					return _t("idle_fleet", "info", "explore", "Set course", id)
 			"credits":
 				return _t("credits", str(w["tone"]), "dismiss", "Understood", id)
-	return _t("ready", "good", "end_turn", "End turn")
+	# Every warning left was set aside this turn ("Not now"): do not claim every colony is busy (the tester saw "idle
+	# citizens", then "every colony is busy", with the citizens still idle).
+	var open_: Array = check["warnings"].filter(func(w): return not w.get("in_hand", false))
+	return _t("ready" if open_.is_empty() else "ready_set", "good", "end_turn", "End turn")
+
+## A colony hint the player answers on the System screen (lane/first10: "everything is done for me"). The button only takes
+## them there; once there the card has no button and the control to use is ringed: `panel` "build" rings the build card
+## (`prefer` "farm"/"power" picks that card) and "workforce" rings Balance and the workforce rows. The hint stays until the
+## empire shows it fixed, or "Not now".
+func _show(g: Dictionary, sid: int, panel: String, prefer: String) -> Dictionary:
+	g["system"] = sid
+	g["panel"] = panel
+	g["prefer"] = prefer
+	if app.screen == "system" and int(app.selection.get("systemId", 0)) == sid:
+		g["act_label"] = ""
+	return g
 
 ## Guidance from a TEXTS entry: its title and text (with `args` filled in), the tone, the action and its label.
 func _t(key: String, tone: String, act: String, label_: String, id: String = "", args: Array = []) -> Dictionary:
@@ -351,6 +371,13 @@ func targets(g: Dictionary) -> Array:
 		return _beat_targets(str(g.get("id", "")))
 	var act := str(g.get("act", ""))
 	match act:
+		"show":
+			if app.screen != "system" or int(app.selection.get("systemId", 0)) != int(g.get("system", 0)):
+				out.assign(["Rail_system"])
+			elif str(g.get("panel", "")) == "workforce":
+				out.assign(["WorkforceBalance", "Workforce"])
+			else:
+				out.assign(_choice_targets(str(g.get("prefer", ""))) + ["Construction"])
 		"build":
 			out.assign(["Construction", "Workforce"])
 		"balance":
@@ -361,6 +388,27 @@ func targets(g: Dictionary) -> Array:
 			if act.begins_with("goto:"):
 				out.assign(["Rail_" + act.substr(5)])
 	return out
+
+## Build cards to ring: the preferred kind's card first ("farm", "power"), then the first card the player may pick.
+func _choice_targets(prefer: String) -> Array:
+	match prefer:
+		"farm":
+			return ["Choice_Farm*", "Choice_*"]
+		"power":
+			return ["Choice_Power*", "Choice_Fusion*", "Choice_*"]
+	return ["Choice_*"]
+
+## Whether the home system will run short of food within a few turns of growth: every farm job is filled and the surplus
+## is no more than three turns of growth.
+func _food_crunch_soon() -> bool:
+	var cols: Array = app.view.get("colonies", [])
+	if cols.is_empty():
+		return false
+	var c: Dictionary = cols[0]
+	var farms := int(c.get("structures", {}).get("farms", 0))
+	var full := int(c.get("workers", {}).get("food", 0)) >= farms * 10
+	var surplus := int(c["economy"].get("food", 0)) - int(c.get("population", 0))
+	return full and surplus <= 3 * maxi(1, int(c.get("growth", {}).get("max", 1)))
 
 func _beat_targets(id: String) -> Array:
 	match id:
@@ -379,7 +427,7 @@ func _beat_targets(id: String) -> Array:
 				skip["%d,%d" % [int(t["x"]), int(t["y"])]] = true   # that star sits behind a HUD panel (a phone window is crowded): point at the next
 			return [_cell_rect(int(t["x"]), int(t["y"]))] if not t.is_empty() else []
 		"build":
-			return ["Rail_system"] if app.screen != "system" else ["Choice_*"]
+			return ["Rail_system"] if app.screen != "system" else _choice_targets("farm" if _food_crunch_soon() else "")
 		"end_turn":
 			return ["EndTurn"]
 		"log":
@@ -494,6 +542,9 @@ func perform(g: Dictionary) -> String:
 				why = "The template was refused"
 		"balance":
 			why = _balance(int(g.get("system", 0)))
+		"show":
+			app.select_system(int(g.get("system", 0)) if int(g.get("system", 0)) != 0 else _home_sid())
+			app.goto("system")
 		"explore":
 			if app.screen != "galaxy":
 				app.goto("galaxy")
@@ -525,7 +576,7 @@ func perform(g: Dictionary) -> String:
 		_:
 			if act.begins_with("goto:"):
 				app.goto(act.substr(5))
-	if why == "" and not g.get("tutorial", false) and act not in ["end_turn", "close", "auto_battle", "continue_battle", "aftermath"]:
+	if why == "" and not g.get("tutorial", false) and act not in ["end_turn", "close", "auto_battle", "continue_battle", "aftermath", "show"]:
 		_dismissed[str(g["id"])] = turn()   # one offer per hint per turn: done, or it could not be done
 	if why == "" and str(g.get("id", "")) == "battle" and g.get("event", false):
 		_taught["battle"] = true
