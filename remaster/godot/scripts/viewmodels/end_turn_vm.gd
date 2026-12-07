@@ -24,8 +24,18 @@ static func build(session: AppSession) -> Dictionary:
 		var sid := int(c["systemId"])
 		var gov: Dictionary = c.get("governor", {})
 		var eco: Dictionary = c["economy"]
+		var st: Dictionary = c.get("structures", {})
+		var wk: Dictionary = c.get("workers", {})
+		var farms_full := int(wk.get("food", 0)) >= int(st.get("farms", 0)) * 10
 		if int(eco.get("foodDeficit", 0)) > 0:
-			warnings.append(_w("food", "alert", "%s is short of food by %d: its population will shrink." % [c["name"], int(eco["foodDeficit"])], "system", sid))
+			# The core shrinks a colony only when the shortfall is big enough (populationForecast); a small one stops growth.
+			var shrinks := int(c.get("growth", {}).get("min", 0)) < 0
+			var fw := _w("food", "alert" if shrinks else "warn", "%s is short of food by %d: %s." % [c["name"], int(eco["foodDeficit"]),
+				"its population will shrink" if shrinks else "it stops growing"], "system", sid)
+			fw["shrinks"] = shrinks
+			fw["farms_full"] = farms_full
+			fw["in_hand"] = farms_full and _queues_farm(session, sid)   # a farm is in the queue
+			warnings.append(fw)
 		if str(gov.get("queue", "Manual")) == "Manual" and int(c.get("queueLength", 0)) == 0 and not _builds_megaproject(c):
 			var w := _w("queue", "warn", "%s has an empty build queue: its industry (%d) will be wasted." % [c["name"], int(eco["industry"])], "system", sid)
 			if default_template != 0:
@@ -33,7 +43,12 @@ static func build(session: AppSession) -> Dictionary:
 			warnings.append(w)
 		var unassigned := int(c.get("workers", {}).get("unassigned", 0))
 		if unassigned > 0 and str(gov.get("workforce", "Manual")) == "Manual":
-			warnings.append(_w("workers", "warn", "%s has %d unassigned citizen%s producing nothing." % [c["name"], unassigned, "" if unassigned == 1 else "s"], "system", sid))
+			var no_jobs := farms_full and int(wk.get("industry", 0)) >= int(st.get("factories", 0)) * 10 and int(wk.get("research", 0)) >= int(st.get("laboratories", 0)) * 10
+			var ww := _w("workers", "warn", "%s has %d unassigned citizen%s producing nothing%s." % [c["name"], unassigned, "" if unassigned == 1 else "s",
+				": every job is filled" if no_jobs else ""], "system", sid)
+			ww["no_jobs"] = no_jobs
+			ww["in_hand"] = no_jobs and int(c.get("queueLength", 0)) > 0   # new jobs are being built: nothing more to do this turn
+			warnings.append(ww)
 		var dead := int(eco.get("inactiveFactories", 0)) + int(eco.get("inactiveLabs", 0))
 		if dead > 0:
 			warnings.append(_w("power", "warn", "%s: %d structures are unpowered (%d/%d energy)." % [c["name"], dead, int(eco["energyUsed"]), int(eco["energyAvailable"])], "system", sid))
@@ -83,6 +98,15 @@ static func build(session: AppSession) -> Dictionary:
 
 static func _w(kind: String, tone: String, text: String, screen: String, system: int = 0, fleet: int = 0) -> Dictionary:
 	return {"kind": kind, "tone": tone, "text": text, "screen": screen, "system": system, "fleet": fleet}
+
+## Whether a colony's build queue holds a farm (asked only when its farms are full and it is short of food).
+static func _queues_farm(session: AppSession, sid: int) -> bool:
+	var d: Variant = session.core.request("colony", {"systemId": sid})
+	if d is Dictionary:
+		for it in d.get("queue", []):
+			if str(it.get("name", "")).to_lower().contains("farm"):
+				return true
+	return false
 
 static func _builds_megaproject(c: Dictionary) -> bool:
 	return c.get("buildsMegaproject", false)

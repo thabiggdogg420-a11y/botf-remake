@@ -186,6 +186,16 @@ func _inbox(incoming: Array) -> Control:
 			tl.name = "WorldTerms"
 			col.add_child(tl)
 		var cons := consequences(p)
+		# What Accept does, on the card and not only in the button's tooltip (no hover on a phone; The Indie Feedback Lab,
+		# 6 Dec: "what accepting means"). The effect line alone; the full terms stay on the Accept tooltip.
+		var means := str(DiplomacyVM.TREATY_EFFECTS.get(p.get("type", ""), "")) if p["kind"] == "treaty" else str(cons[0])
+		if means != "":
+			var am := Pic.num("tick", means, str(cons[0]), Lcars.GOOD, 16, 13, Lcars.TEXT2)
+			am.name = "AcceptMeans%d" % pid
+			for l in am.find_children("*", "Label", true, false):
+				(l as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				(l as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			col.add_child(am)
 		h.add_child(col)
 		var acts := Lcars.vbox(6)
 		var drafted := vm.drafted_response(pid)

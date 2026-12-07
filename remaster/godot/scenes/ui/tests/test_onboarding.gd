@@ -143,7 +143,7 @@ func _beats(native: bool) -> void:
 	await frames(2)
 	var g := panel.current
 	check(str(g.get("id", "")) == "scout" and g.get("beat", false), "beat 1 is the scout")
-	check(str(g.get("text", "")) == "Send your scout to explore. Tap it, then a star.", "beat 1 says the plan's line")
+	check(str(g.get("text", "")) == Advisor.STEPS[0]["text"], "beat 1 says the plan's line")
 	var spot := app.find_child("TutorialSpotlight", true, false) as Spotlight
 	check(spot != null and spot.visible and spot.hole.size.x > 0, "a spotlight dims the screen except the scout")
 	check(panel.find_child("AdvisorAct", true, false) == null, "a beat has no Next button")

@@ -327,6 +327,7 @@ func quick_options() -> Dictionary:
 	var o := options()
 	o["aiWarHoldTurn"] = QUICK_AI_WAR_TURN
 	o["quickStart"] = true
+	o["starterQueue"] = false   # lane/first10: the tester found three builds he never chose; the first build is the player's
 	return o
 
 func roll_seed() -> void:
