@@ -10,6 +10,10 @@ config/icon="res://icon.png"
 
 [audio]
 
+; Web only: music and voice lines stream through an AudioWorklet ring buffer that the main thread refills. The 50 ms default (42 ms of audio)
+; underran on every frame over ~45 ms (loading, shader compiles, screen builds): the "robotic" music. 400 ms = a 341 ms ring. Sound effects play as
+; browser Samples and do not go through the ring, so button clicks are not delayed.
+driver/output_latency.web=400
 buses/default_bus_layout="res://default_bus_layout.tres"
 
 [autoload]
