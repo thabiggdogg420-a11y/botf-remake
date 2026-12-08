@@ -319,6 +319,7 @@ void remasterScenarios(int& passed) {
         auto s = botf::generateReferenceCampaign(1999);
         auto& home = playerHome(s);
         home.workforcePriority = botf::GovernorPriority::Manual;
+        const auto homeSystem = home.systemId;  // advance() replaces the colony vector; do not touch home after it
         for (int t = 0; t < 4; ++t) botf::advance(s);
         const auto& c = playerHome(s);
         check(c.population - c.foodWorkers - c.industryWorkers - c.researchWorkers == c.population - 40, "Manual: citizens that arrived stay unassigned");
@@ -327,7 +328,7 @@ void remasterScenarios(int& passed) {
         }
         const auto text = botf::serialize(s);
         const auto loaded = botf::deserialize(text);
-        check(botf::colonyAt(loaded, home.systemId)->workforcePriority == botf::GovernorPriority::Manual, "A saved Manual focus loads as Manual");
+        check(botf::colonyAt(loaded, homeSystem)->workforcePriority == botf::GovernorPriority::Manual, "A saved Manual focus loads as Manual");
         check(botf::serialize(loaded) == text, "Manual save round-trips");
     }, passed);
     run("regression: queue governor probes farm capacity without exceeding population", [] {
