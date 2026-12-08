@@ -583,11 +583,33 @@ func set_visibility(visibility: float, shimmer: float) -> void:
 ## Registers a shield impact from world point `from`, running [start, start + duration] in timeline seconds.
 ## facing (tactical rules 4): "fore", "aft", "port", "starboard", "dorsal" or "ventral" lights that whole shield segment;
 ## strength is what the facing has left (0..1).
-func add_shield_hit(from: Vector3, start: float, duration: float, color: Color, facing := "", strength := 1.0) -> void:
+## power 0..1.5 scales the flash with the damage the shield took (see shield_power). The bubble flash always lives
+## SHIELD_FLASH_SECONDS, whatever the job's own length (Simon 8 Dec 2026: "no shield bubbles that flash when ships get hit").
+func add_shield_hit(from: Vector3, start: float, duration: float, color: Color, facing := "", strength := 1.0, power := 1.0) -> void:
 	var dir := (global_transform.basis.inverse() * (from - global_position)).normalized()
-	_hits.append({"dir": dir, "start": start, "duration": duration, "color": color,
-		"axis": FACING_AXES.get(facing, Vector3.ZERO), "strength": strength})
+	_hits.append({"dir": dir, "start": start, "duration": maxf(duration, SHIELD_FLASH_SECONDS), "color": color,
+		"axis": FACING_AXES.get(facing, Vector3.ZERO), "strength": strength, "power": power})
+	last_hit_power = power
 	last_facing_hit = facing
+
+
+const SHIELD_FLASH_SECONDS := 0.65
+var last_hit_power := 0.0
+
+
+## Flash strength for a hit that took `damage` shield points: a graze still reads (0.55), a heavy hit blazes (1.5).
+static func shield_power(damage: float) -> float:
+	return 0.55 + 0.95 * clampf(damage / 60.0, 0.0, 1.0)
+
+
+## Number of shield flashes currently running (age 0..1) at timeline time t; the test reads this.
+func active_shield_flashes(t: float) -> int:
+	var n := 0
+	for h in _hits:
+		var age: float = (t - h.start) / maxf(h.duration, 1e-3)
+		if age >= 0.0 and age <= 1.0:
+			n += 1
+	return n
 
 
 const FACING_AXES := {"fore": Vector3(1, 0, 0), "aft": Vector3(-1, 0, 0), "port": Vector3(0, 0, -1),
@@ -606,14 +628,19 @@ func update_shield(t: float) -> void:
 		if age > 1.0:
 			continue
 		keep.append(h)
-		if age < 0.0 or active >= 6:
+		if age < 0.0:
 			continue
 		dirs.append(Vector4(h.dir.x, h.dir.y, h.dir.z, age))
-		cols.append(Vector4(h.color.r, h.color.g, h.color.b, 1.0))
+		cols.append(Vector4(h.color.r, h.color.g, h.color.b, float(h.get("power", 1.0))))
 		var ax: Vector3 = h.get("axis", Vector3.ZERO)
 		axes.append(Vector4(ax.x, ax.y, ax.z, float(h.get("strength", 1.0))))
-		active += 1
 	_hits = keep
+	# The shader draws 6; when more are alive the newest six show.
+	while dirs.size() > 6:
+		dirs.pop_front()
+		cols.pop_front()
+		axes.pop_front()
+	active = dirs.size()
 	shield.visible = active > 0
 	if active == 0:
 		return

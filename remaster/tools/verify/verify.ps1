@@ -290,6 +290,7 @@ try {
             @('klaxon', 'res://scripts/audio/tests/klaxon_dump.gd'),
             @('mod9', 'res://scenes/ui/tests/test_mod9.gd'),
             @('battle-timeline', 'res://scenes/battle/tests/test_battle_timeline.gd'),
+            @('shield-flash', 'res://scenes/battle/tests/test_shield_flash.gd'),
             @('camera-rig', 'res://scenes/battle/tests/test_camera_rig.gd'),
             @('hero-models', 'res://scenes/battle/tests/test_hero_models.gd'),
             @('title-fleet', 'res://scenes/battle/tests/test_title_fleet.gd'),

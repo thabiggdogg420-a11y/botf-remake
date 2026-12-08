@@ -22,6 +22,8 @@ var foe_owner := 0
 var foe_asset := ""
 var wmap := {}
 var fps_mode := false
+var step := 0.25      ## seconds between strip frames (--step=)
+var battlecam := false ## --battlecam: film through the battle's own camera instead of the close-up one
 var core: Object
 var view: Node3D
 var _cam_job := {}
@@ -48,6 +50,8 @@ func _initialize() -> void:
 				var kv := pair.split(":")
 				if kv.size() == 2:
 					wmap[kv[0]] = kv[1]
+		elif a.begins_with("--step="): step = float(a.split("=")[1])
+		elif a == "--battlecam": battlecam = true
 		elif a == "--fps": fps_mode = true
 		elif a == "--novsync": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		elif not a.begins_with("--"): out_dir = a
@@ -94,6 +98,47 @@ func _dress(enc: Dictionary) -> Dictionary:
 ## The job a close-up films, in the view's timeline (empty when the round has none).
 func _find_job(tl: BattleTimeline) -> Dictionary:
 	var me := _player_owner()
+	if shot == "torpedo_shield":
+		# A photon torpedo striking a ship whose shield still holds, the target not dying this round.
+		var dying := {}
+		for o in tl.jobs:
+			if o.kind == Job.EXPLOSION:
+				dying[o.fleet_id] = true
+		for j in tl.jobs:
+			if j.kind == Job.SHIELD and int(j.get("family", 0)) == 2 and j.shield_damage > 0 and not dying.has(j.target_fleet_id):
+				return j
+		return {}
+	if shot == "shield_drop":
+		# A target whose shield takes hits and then falls: the last shield hit on it, then a hull-only hit after.
+		var dying2 := {}
+		for o in tl.jobs:
+			if o.kind == Job.EXPLOSION:
+				dying2[o.fleet_id] = true
+		var best_gap := INF
+		var pick := {}
+		for h in tl.jobs:
+			if not (h.kind in [Job.BEAM, Job.TORPEDO, Job.PULSE] and h.outcome == BattleTimeline.Outcome.HIT and h.shield_damage <= 0 and h.hull_damage > 0):
+				continue
+			if dying2.has(h.target_fleet_id):
+				continue
+			var last_sh := -1.0
+			var later_sh := false
+			for o in tl.jobs:
+				if o.target_fleet_id != h.target_fleet_id or o.kind not in [Job.BEAM, Job.TORPEDO, Job.PULSE, Job.SHIELD]:
+					continue
+				if o.shield_damage > 0:
+					if o.start <= h.start:
+						last_sh = maxf(last_sh, o.start)
+					else:
+						later_sh = true
+			# The bubble lives 0.65 s, so want the hull hit at least 0.9 s after the last shield hit (smallest such gap).
+			var gap: float = h.start - last_sh
+			var score_gap: float = gap if gap >= 0.9 else 100.0 - gap
+			if last_sh >= 0.0 and not later_sh and score_gap < best_gap:
+				best_gap = score_gap
+				pick = h.duplicate()
+				pick["shield_drop_from"] = last_sh
+		return pick
 	if shot == "photon_salvo":
 		# The sandbox's core fires one torpedo per mount per round, so a salvo on screen is a side's torpedoes on one
 		# target: the largest such group (the player's side when it has one of 2 or more), filmed from beside its
@@ -236,6 +281,12 @@ func _run() -> void:
 		view.load_encounter(_dress(enc))
 		var ok := false
 		if OS.get_environment("WFX_DEBUG") != "":
+			var shj := {}
+			for j in view.timeline.jobs:
+				if j.kind == Job.SHIELD or (j.kind == Job.HULL):
+					var k2 := "%s:%s:fam%s:sd>0=%s" % [BattleTimeline.JOB_NAMES[j.kind], j.weapon, j.get("family", "?"), j.shield_damage > 0]
+					shj[k2] = shj.get(k2, 0) + 1
+			print("DEBUG impacts ", shj)
 			print("DEBUG round ", idx + 1, " jobs=", view.timeline.jobs.size() if view.timeline != null else -1, " finished=", enc.get("finished", false))
 		if shot == "wide":
 			ok = r >= 1 and _fires(enc.rounds[idx]) >= ships
@@ -282,12 +333,15 @@ func _run() -> void:
 		_cam.near = 0.5
 		_cam.far = 20000.0
 		root.add_child(_cam)
-		_cam.current = true
+		_cam.current = not battlecam
+		_cam_on = not battlecam
 		if "show_markers" in view.camera:
 			view.camera.show_markers = false
 		print("JOB kind=%s weapon=%s fleet=%d target=%d start=%.2f dur=%.2f shield=%d hull=%d count=%d" % [
 			BattleTimeline.JOB_NAMES[job.kind], job.weapon, job.fleet_id, job.target_fleet_id, job.start, job.duration,
 			job.shield_damage, job.hull_damage, job.count])
+		if job.has("shield_drop_from"):
+			print("SHIELD_DROP last shield hit %.2f, hull-only hit %.2f (gap %.2f s)" % [job.shield_drop_from, job.start, job.start - job.shield_drop_from])
 		match shot:
 			"phaser_shield", "phaser_hull", "beam_any":
 				t0 = job.start - 0.3
@@ -295,8 +349,11 @@ func _run() -> void:
 			"photon_salvo":
 				t0 = job.start + 0.3
 				t1 = float(job.salvo_end) - 0.1
-			"photon_impact":
+			"photon_impact", "torpedo_shield":
 				t0 = job.start - 0.15
+				t1 = job.start + job.duration
+			"shield_drop":
+				t0 = float(job.shield_drop_from) - 0.1
 				t1 = job.start + job.duration
 			"disruptor":
 				t0 = job.start
@@ -305,13 +362,17 @@ func _run() -> void:
 		t0 = _wide_start(tl, first, last)
 	else:
 		# Centre the 0.25 s strip on the filmed span.
-		t0 = maxf(0.0, lerpf(t0, t1, 0.5) - 0.125 * float(frames - 1))
+		t0 = maxf(0.0, lerpf(t0, t1, 0.5) - 0.5 * step * float(frames - 1))
 		if shot in ["phaser_shield", "phaser_hull", "beam_any", "disruptor", "photon_impact"]:
 			t0 = maxf(0.0, float(job.start) - 0.3)
-	print("STRIP t0=%.2f step=0.25 frames=%d" % [t0, frames])
+		elif shot == "torpedo_shield":
+			t0 = maxf(0.0, float(job.start) - 0.2)
+		elif shot == "shield_drop":
+			t0 = maxf(0.0, float(job.shield_drop_from) - 0.1)
+	print("STRIP t0=%.2f step=%.2f frames=%d" % [t0, step, frames])
 	var k := 0
 	while k < frames:
-		var at := t0 + 0.25 * float(k)
+		var at := t0 + step * float(k)
 		while view.time < at and view.is_playing():
 			_place_camera()
 			await process_frame
@@ -430,7 +491,7 @@ func _place_camera() -> void:
 	var eye: Vector3
 	var look: Vector3
 	match shot:
-		"phaser_shield", "phaser_hull", "beam_any", "photon_impact":
+		"phaser_shield", "phaser_hull", "beam_any", "photon_impact", "torpedo_shield", "shield_drop":
 			# On the target, from the side, with the incoming fire crossing the frame toward it.
 			var r := maxf(target.radius(), 4.0)
 			eye = tp + (dir * 0.55 + side * 0.85 + Vector3.UP * 0.3).normalized() * r * 4.2

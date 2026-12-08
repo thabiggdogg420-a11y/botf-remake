@@ -32,32 +32,36 @@ float hex_edge(vec2 p) {
 
 void fragment() {
 	vec3 n = normalize(v_local);
-	float fres = pow(1.0 - abs(dot(normalize(NORMAL), VIEW)), 2.5);
+	float fres = pow(1.0 - abs(dot(normalize(NORMAL), VIEW)), 2.2);
 	vec2 uv = vec2(atan(n.z, n.x) * 3.0, asin(clamp(n.y, -1.0, 1.0)) * 3.0) * 1.6;
 	float hex = hex_edge(uv);
 	vec3 col = vec3(0.0);
 	for (int i = 0; i < 6; i++) {
 		float age = hits[i].w;
 		if (age < 0.0 || age > 1.0) continue;
+		float power = hit_colors[i].w; // 0..1.5, set from the damage the shield took (BattleShip.add_shield_hit)
 		float d = acos(clamp(dot(n, normalize(hits[i].xyz)), -1.0, 1.0));
-		float fade = pow(1.0 - age, 2.4); // M4: brief - the bright part is gone in a quarter second
-		float flash = exp(-d * d / (0.012 + age * 0.03)) * (0.6 + 1.5 * exp(-age * 12.0)); // local: about 0.4 of the hull width
-		float ring_r = 0.08 + age * 0.35;
-		float ring = exp(-pow((d - ring_r) / 0.07, 2.0)) * 0.45 * exp(-d * 2.5);
-		float lattice = hex * exp(-d * d / (0.035 + age * 0.05)) * 0.7;
-		float glow = (flash + ring + lattice) * fade + fres * 0.015 * fade;
+		float fade = pow(1.0 - age, 1.9);
+		// Trek-style: a hot spot where the shot lands, a ring that runs out across the bubble, the hex lattice lit
+		// round the strike, and the whole bubble's rim glowing faintly so the player sees the shape that took it.
+		float spot = exp(-d * d / (0.03 + age * 0.05)) * (0.9 + 2.2 * exp(-age * 9.0));
+		float ring_r = 0.12 + age * 0.95;
+		float ring = exp(-pow((d - ring_r) / (0.10 + age * 0.10), 2.0)) * 0.9 * exp(-d * 0.9);
+		float lattice = hex * exp(-d * d / (0.22 + age * 0.30)) * 1.0;
+		float area = exp(-d * d / 0.40) * 0.30;
+		float rim = fres * (0.10 + 0.30 * exp(-d * 1.2));
+		float glow = (spot + ring + lattice + area + rim) * fade * power;
 		if (dot(hit_facing[i].xyz, hit_facing[i].xyz) > 0.5) {
 			float c = dot(n, normalize(hit_facing[i].xyz));
 			float sector = smoothstep(0.55, 0.68, c);                    // about 50 degrees round the facing axis
-			float rim = exp(-pow((c - 0.62) / 0.035, 2.0));              // the facing's border
+			float edge = exp(-pow((c - 0.62) / 0.035, 2.0));             // the facing's border
 			float weak = 1.0 - clamp(hit_facing[i].w, 0.0, 1.0);
-			float seg = (sector * (0.02 + 0.05 * hex) + rim * 0.08) * pow(1.0 - age, 2.0) * (0.7 + 0.6 * weak); // M4: a faint partial shell, never the whole bubble
-			glow += seg;
+			glow += (sector * (0.04 + 0.08 * hex) + edge * 0.10) * pow(1.0 - age, 2.0) * (0.7 + 0.6 * weak) * power;
 		}
 		col += hit_colors[i].rgb * glow;
 	}
-	// R3.5: a close camera sat inside a flashing shell and the frame went white; fade it near the lens and cap it.
-	ALBEDO = min(col * energy * 0.35, vec3(1.2)) * smoothstep(2.0, 18.0, -VERTEX.z);
+	// R3.5: a close camera sat inside a flashing shell and the frame went white; fade it only right at the lens and cap it.
+	ALBEDO = min(col * energy * 0.8, vec3(1.3)) * smoothstep(1.0, 8.0, -VERTEX.z);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	// Compatibility (the web build) adds this low-energy glow with no HDR lift or glow pass: on black the bubble's peak
 	// was 0.013 against Forward+'s 0.214 (M1 battleplay probe) and it vanished in battle. An sRGB-like curve restores it.

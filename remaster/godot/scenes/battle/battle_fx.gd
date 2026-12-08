@@ -37,7 +37,7 @@ const BOLT_WIDTH_PX := 22.0
 const TORPEDO_SIZE := 6.0       ## Torpedo star height S (the sprite is TORPEDO_ASPECT x S wide for the lens streak).
 const MIN_TORPEDO_PX := 30.0 ## battlechoreo compare 02: 48 read bigger than the show's star;    ## S never draws under this: the white core then spans about 6 px inside a 20 px glow.
 const TORPEDO_ASPECT := 1.0 ## round: the footage shows no horizontal lens streak on torpedoes
-const SHIELD_BLUE := Color(0.5, 0.8, 1.0)
+const SHIELD_BLUE := Color(0.4, 0.7, 1.0)
 
 var scene: Node       ## BattleScene: ship_node(fleet_id), cell size, camera.
 var _active := {}     ## job index -> {nodes: Array, ...}
@@ -707,8 +707,8 @@ func _spawn(i: int, j: Dictionary) -> void:
 			if target != null:
 				var from := source.global_position if source != null else target.global_position + Vector3(10, 0, 0)
 				var facing: String = j.get("facing", "")
-				target.add_shield_hit(from, j.start, j.duration, col.lerp(Color(0.5, 0.8, 1.0), 0.45) * 0.55,
-					facing, target.facing_strength(facing))
+				target.add_shield_hit(from, j.start, j.duration, col.lerp(SHIELD_BLUE, 0.8),
+					facing, target.facing_strength(facing), BattleShip.shield_power(float(j.shield_damage)))
 				st.point = target.shield_point(from)
 				st.size = maxf(40.0 * UE, target.radius() * 0.35)
 				st.nodes = [_flare(col.lerp(Color.WHITE, 0.3), st.size, 1.0, 0.8)]
@@ -1087,7 +1087,7 @@ func _animate(i: int, j: Dictionary, t: float) -> void:
 				_fxp(sp, "flare_intensity", env * 0.9 * share * flick if hit else 0.0)
 				if hit and target != null and t >= float(st.next_ripple):
 					target.add_shield_hit(target.global_position + (end - target.global_position) * 2.0, t, 0.3,
-						col.lerp(SHIELD_BLUE, 0.45) * 0.55)
+						col.lerp(SHIELD_BLUE, 0.8), "", 1.0, BattleShip.shield_power(float(j.shield_damage)) * 0.7)
 					st.next_ripple = t + 0.3
 			else:
 				# A burn on the hull with sparks spraying back off it.
