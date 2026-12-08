@@ -1,3 +1,8 @@
+BOTF Remastered PC beta (8 Dec 2026, shields)
+
+Battle
+- Shields now flash a bubble when they are hit: a hot spot where the shot lands, a ring running across the bubble and the hex lattice lit round the strike. A heavier hit blazes brighter, and the flash always lasts long enough to see.
+
 BOTF Remastered PC beta (7 Dec 2026, auto-assign)
 
 Colony focus
